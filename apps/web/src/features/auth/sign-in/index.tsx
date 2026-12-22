@@ -1,4 +1,4 @@
-import { useSearch } from '@tanstack/react-router'
+import { Link, useSearch } from '@tanstack/react-router'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { AuthLayout } from '../auth-layout'
 import { UserAuthForm } from './user-auth-form'
@@ -11,11 +11,17 @@ export function SignIn() {
         <CardHeader>
           <CardTitle className='text-lg tracking-tight'>Masuk</CardTitle>
           <CardDescription>
-            Masuk ke dashboard studio. Akun dibuat oleh admin Memora.
+            Masuk ke dashboard studio.
           </CardDescription>
         </CardHeader>
         <CardContent>
           <UserAuthForm redirectTo={redirect} />
+          <p className='mt-4 text-center text-sm text-muted-foreground'>
+            Punya kode undangan?{' '}
+            <Link to='/register' className='font-medium text-foreground underline underline-offset-4'>
+              Daftar
+            </Link>
+          </p>
         </CardContent>
       </Card>
     </AuthLayout>

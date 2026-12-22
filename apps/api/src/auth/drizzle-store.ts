@@ -1,7 +1,14 @@
-import { and, eq, isNull } from 'drizzle-orm'
+import { and, eq, gt, isNull, lt, or, sql } from 'drizzle-orm'
 import type { Db } from '../db/client.js'
-import { refreshTokens, studios, users } from '../db/schema.js'
-import type { AuthStore, NewRefresh, RefreshRecord, UserRecord } from './store.js'
+import { inviteCodes, refreshTokens, studios, users } from '../db/schema.js'
+import type { AuthStore, NewRefresh, RefreshRecord, RegisterResult, UserRecord } from './store.js'
+
+/** Pembatal transaksi: melempar ini membuat Drizzle membatalkan semua perubahan, lalu ditangkap di luar. */
+class Abort extends Error {
+  constructor(readonly reason: 'invalid_code' | 'email_taken') {
+    super(reason)
+  }
+}
 
 const userColumns = {
   id: users.id,
@@ -90,5 +97,63 @@ export function createDrizzleAuthStore(db: Db): AuthStore {
         return true
       })
     },
+
+    async inviteUsable(codeHash, now) {
+      const rows = await db
+        .select({ id: inviteCodes.id })
+        .from(inviteCodes)
+        .where(usableInvite(codeHash, now))
+        .limit(1)
+      return rows.length === 1
+    },
+
+    async registerWithInvite(i): Promise<RegisterResult> {
+      try {
+        return await db.transaction(async (tx) => {
+          const claimed = await tx
+            .update(inviteCodes)
+            .set({ usedCount: sql`${inviteCodes.usedCount} + 1` })
+            .where(usableInvite(i.codeHash, i.now))
+            .returning({ id: inviteCodes.id })
+          if (claimed.length !== 1) throw new Abort('invalid_code')
+
+          let studioId: string | undefined
+          for (let attempt = 0; attempt < 4 && !studioId; attempt++) {
+            const rows = await tx
+              .insert(studios)
+              .values({ slug: i.newSlug(), name: i.studioName })
+              .onConflictDoNothing({ target: studios.slug })
+              .returning({ id: studios.id })
+            studioId = rows[0]?.id
+          }
+          if (!studioId) throw new Error('gagal membuat studio')
+
+          const created = await tx
+            .insert(users)
+            .values({ studioId, email: i.email, name: i.name, passwordHash: i.passwordHash, inviteId: claimed[0]!.id })
+            .onConflictDoNothing({ target: users.email })
+            .returning({ id: users.id })
+          if (created.length !== 1) throw new Abort('email_taken')
+
+          return {
+            ok: true as const,
+            user: { id: created[0]!.id, email: i.email, name: i.name, passwordHash: i.passwordHash, googleSub: null, studioId, studioName: i.studioName },
+          }
+        })
+      } catch (e) {
+        if (e instanceof Abort) return { ok: false, reason: e.reason }
+        throw e
+      }
+    },
   }
+}
+
+/** Kode yang masih bisa dipakai: ada, belum dicabut, belum kedaluwarsa, jatah belum habis. */
+function usableInvite(codeHash: string, now: Date) {
+  return and(
+    eq(inviteCodes.codeHash, codeHash),
+    isNull(inviteCodes.revokedAt),
+    or(isNull(inviteCodes.expiresAt), gt(inviteCodes.expiresAt, now)),
+    lt(inviteCodes.usedCount, inviteCodes.maxUses)
+  )
 }

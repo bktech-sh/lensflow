@@ -117,6 +117,9 @@ curl -s https://api.memora.bktech.id/health/db         # {"ok":true}
 - **Log:** `docker compose logs -f --tail 100` di `~/memora`. Log akses nginx (JSON) di `docker logs --tail 50 edge-nginx-1`.
 - **Update:** ulangi langkah 2, lalu `docker compose up -d --no-build`. Bila ada migrasi baru, jalankan dulu dari laptop: `pnpm --filter @memora/api db:migrate`.
 - **Rollback:** simpan tag lama (`docker tag memora-api:latest memora-api:prev` sebelum memuat yang baru), lalu `TAG=prev docker compose up -d --no-build`.
-- **Akun baru:** dari laptop, `pnpm --filter @memora/api user:create ...` (terhubung ke database yang sama).
+- **Akun baru, dua jalan** (keduanya dari laptop, terhubung ke database yang sama):
+  - Admin membuat langsung: `pnpm --filter @memora/api user:create ...`.
+  - Fotografer mendaftar sendiri di `/register` dengan kode undangan. Buat kodenya: `pnpm --filter @memora/api invite create --uses 1 --days 14 --note "untuk Budi"`. Kode tampil sekali saja. `invite list` melihat status dan sisa pakai, `invite revoke <id>` mencabut.
+  - **Migrasi `0002` (tabel `invite_codes`) wajib jalan sebelum API baru dijalankan**: `pnpm --filter @memora/api db:migrate`. Tanpa itu `/register` gagal 500. Migrasinya hanya menambah tabel dan satu kolom, jadi API lama tetap jalan di atasnya.
 - **Backup:** database di Supabase. Aktifkan backup di paketnya atau jadwalkan `pg_dump` sendiri. Gambar di bucket bisa dibuat ulang hanya dari Drive fotografer.
 - **Batas:** satu replika saja. Pembatas laju, pekerja notifikasi, dan pemroses galeri berjalan di dalam proses dan menyimpan keadaan di memori.

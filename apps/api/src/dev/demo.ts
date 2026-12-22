@@ -159,5 +159,6 @@ const app = createApp({
 serve({ fetch: app.fetch, port: PORT, hostname: '127.0.0.1' }, () => {
   console.log(`DEMO API di http://localhost:${PORT} (data palsu di memori)`)
   console.log(`  login dashboard : ${DEMO_EMAIL} / ${DEMO_PASSWORD}`)
+console.log(`  kode undangan   : ${authMem.addInvite({ maxUses: 5 })} (5 pakai, untuk halaman /register)`)
   for (const i of [1, 2, 3, 4]) console.log(`  link klien ${i}    : ${WEB[0]}/s/${token(i)}`)
 })

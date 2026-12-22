@@ -3,7 +3,7 @@
 // API kita login sebagai role database dan menegakkan isolasi studio lewat studio_id di setiap query.
 import { sql } from 'drizzle-orm';
 import {
-  index, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid,
+  check, index, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid,
 } from 'drizzle-orm/pg-core';
 
 export const processingStatus = pgEnum('processing_status', ['processing', 'ready', 'failed']);
@@ -20,6 +20,25 @@ export const studios = pgTable('studios', {
   createdAt: createdAt(),
 }, (t) => [uniqueIndex('studios_slug_uq').on(t.slug)]).enableRLS();
 
+/**
+ * Kode undangan untuk pendaftaran fotografer. Hanya hash SHA-256 yang disimpan; kode aslinya tampil sekali saat dibuat.
+ * used_count naik lewat satu UPDATE bersyarat, jadi kode sekali pakai tidak bisa dipakai dua orang bersamaan.
+ */
+export const inviteCodes = pgTable('invite_codes', {
+  id: id(),
+  codeHash: text('code_hash').notNull(),
+  /** Catatan admin, mis. untuk siapa kode ini. Tidak tampil ke pendaftar. */
+  note: text('note'),
+  maxUses: integer('max_uses').notNull().default(1),
+  usedCount: integer('used_count').notNull().default(0),
+  expiresAt: timestamp('expires_at', { withTimezone: true }),
+  revokedAt: timestamp('revoked_at', { withTimezone: true }),
+  createdAt: createdAt(),
+}, (t) => [
+  uniqueIndex('invite_codes_hash_uq').on(t.codeHash),
+  check('invite_codes_uses_ck', sql`${t.maxUses} >= 1 and ${t.usedCount} >= 0 and ${t.usedCount} <= ${t.maxUses}`),
+]).enableRLS();
+
 export const users = pgTable('users', {
   id: id(),
   studioId: uuid('studio_id').notNull().references(() => studios.id, { onDelete: 'cascade' }),
@@ -29,6 +48,8 @@ export const users = pgTable('users', {
   passwordHash: text('password_hash'),
   /** Klaim `sub` Google. Terisi saat login Google pertama dan dikunci ke akun ini. */
   googleSub: text('google_sub'),
+  /** Kode undangan yang dipakai saat mendaftar. Null untuk akun buatan admin. Hanya catatan asal akun. */
+  inviteId: uuid('invite_id').references(() => inviteCodes.id, { onDelete: 'set null' }),
   createdAt: createdAt(),
 }, (t) => [
   uniqueIndex('users_email_uq').on(t.email),

@@ -2,8 +2,10 @@ import { randomUUID } from 'node:crypto'
 import { Hono, type Context, type MiddlewareHandler } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
-import { changePasswordInput, googleLoginInput, loginInput, updateProfileInput, type AuthSession } from '@memora/shared'
+import { changePasswordInput, googleLoginInput, loginInput, registerInput, updateProfileInput, type AuthSession } from '@memora/shared'
+import { hashInviteCode, normalizeInviteCode } from './invites.js'
 import { dummyHash, hashPassword, verifyPassword } from './password.js'
+import { newStudioSlug } from './slug.js'
 import type { RateLimiter } from './rate-limit.js'
 import type { GoogleVerifier } from './google.js'
 import type { AuthStore, UserRecord } from './store.js'
@@ -41,6 +43,9 @@ export interface AuthContext {
 }
 export type AuthEnv = { Variables: { auth: AuthContext } }
 
+/** Satu pesan untuk semua penyebab (tidak ada, dicabut, kedaluwarsa, habis) supaya kode tidak bisa ditebak statusnya. */
+const INVITE_ERROR = 'kode undangan tidak valid atau sudah tidak berlaku'
+
 const bad = (c: Context) => c.json({ error: 'permintaan tidak valid' }, 400)
 
 export function createAuthRoutes(deps: AuthDeps) {
@@ -74,14 +79,14 @@ export function createAuthRoutes(deps: AuthDeps) {
   const clearRefreshCookie = (c: Context) => deleteCookie(c, REFRESH_COOKIE, { path: COOKIE_PATH, secure: cookieSecure })
 
   /** Sesi baru: access token + refresh token pada keluarga (login baru = keluarga baru). */
-  async function startSession(c: Context, user: UserRecord) {
+  async function startSession(c: Context, user: UserRecord, status: 200 | 201 = 200) {
     const t = now()
     const refresh = newRefreshToken()
     const expiresAt = new Date(t.getTime() + REFRESH_TTL_MS)
     await store.createRefresh({ userId: user.id, tokenHash: hashRefreshToken(refresh), familyId: randomUUID(), expiresAt })
     setRefreshCookie(c, refresh, expiresAt)
     const accessToken = await signAccessToken(jwtKey, { userId: user.id, studioId: user.studioId }, t)
-    return c.json({ accessToken, user: publicUser(user) } satisfies AuthSession)
+    return c.json({ accessToken, user: publicUser(user) } satisfies AuthSession, status)
   }
 
   /**
@@ -112,6 +117,28 @@ export function createAuthRoutes(deps: AuthDeps) {
 
     limiter.reset(`login:email:${email}`)
     return startSession(c, user)
+  })
+
+  // Pendaftaran fotografer: hanya dengan kode undangan dari admin. Tanpa kode yang berlaku, tidak ada akun yang dibuat.
+  app.post('/register', async (c) => {
+    const parsed = registerInput.safeParse(await c.req.json().catch(() => null))
+    if (!parsed.success) return bad(c)
+    const { code, email, password, name, studioName } = parsed.data
+
+    if (!limiter.take(`register:ip:${clientIp(c)}`, 10, WINDOW_MS)) return c.json({ error: 'terlalu banyak percobaan' }, 429)
+
+    const codeHash = hashInviteCode(normalizeInviteCode(code))
+    const t = now()
+    // Cek murah dulu: kode palsu tidak boleh memaksa kita menghitung hash Argon2.
+    if (!(await store.inviteUsable(codeHash, t))) return c.json({ error: INVITE_ERROR }, 403)
+
+    const passwordHash = await hashPassword(password)
+    const res = await store.registerWithInvite({ codeHash, email, name, studioName, passwordHash, newSlug: () => newStudioSlug(studioName), now: t })
+    if (!res.ok) {
+      // Email yang sudah ada baru terungkap setelah kode terbukti berlaku, jadi hanya pemegang kode yang bisa menyelidikinya.
+      return res.reason === 'email_taken' ? c.json({ error: 'email itu sudah terdaftar' }, 409) : c.json({ error: INVITE_ERROR }, 403)
+    }
+    return startSession(c, res.user, 201)
   })
 
   app.post('/google', async (c) => {
