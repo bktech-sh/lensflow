@@ -1,4 +1,4 @@
-import type { ProcessingStatus } from '@lensaflow/shared'
+import type { ProcessingStatus } from '@memora/shared'
 
 export interface GalleryRow {
   id: string

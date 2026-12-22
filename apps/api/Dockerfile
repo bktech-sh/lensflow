@@ -7,18 +7,18 @@ RUN npm install -g pnpm@10.1.0
 WORKDIR /repo
 
 # Dependensi produksi API saja. Hanya manifes yang disalin, jadi lapisan ini ter-cache selama dependensi tidak berubah.
-# @lensaflow/shared ditanam ke dist oleh tsup, jadi taut workspace-nya tidak dipakai saat berjalan.
+# @memora/shared ditanam ke dist oleh tsup, jadi taut workspace-nya tidak dipakai saat berjalan.
 FROM base AS prod-deps
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
 COPY packages/shared/package.json packages/shared/
-RUN pnpm install --frozen-lockfile --prod --filter @lensaflow/api
+RUN pnpm install --frozen-lockfile --prod --filter @memora/api
 
 FROM base AS build
 COPY . .
 RUN pnpm install --frozen-lockfile
-RUN pnpm --filter @lensaflow/api build
+RUN pnpm --filter @memora/api build
 
 FROM node:${NODE_VERSION}-bookworm-slim AS runtime
 ENV NODE_ENV=production PORT=3000

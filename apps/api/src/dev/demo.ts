@@ -1,6 +1,6 @@
 // Server demo: API sungguhan dengan data palsu di memori, untuk melihat dashboard dan halaman klien tanpa database,
 // Drive, atau R2. Semua hilang saat dimatikan. JANGAN dipakai di produksi.
-//   pnpm --filter @lensaflow/api demo
+//   pnpm --filter @memora/api demo
 import { crc32, deflateSync } from 'node:zlib'
 import { serve } from '@hono/node-server'
 import { getConnInfo } from '@hono/node-server/conninfo'
@@ -18,8 +18,8 @@ import { imageKey, memoryStorage } from '../storage/index.js'
 
 if (process.env.NODE_ENV === 'production') throw new Error('demo tidak boleh dijalankan di produksi')
 
-export const DEMO_EMAIL = 'demo@lensaflow.test'
-export const DEMO_PASSWORD = 'demo-password-lensaflow'
+export const DEMO_EMAIL = 'demo@memora.test'
+export const DEMO_PASSWORD = 'demo-password-memora'
 const PORT = Number(process.env.PORT ?? 3918)
 const WEB = (process.env.WEB_ORIGINS ?? 'http://localhost:5391').split(',').map((s) => s.trim())
 

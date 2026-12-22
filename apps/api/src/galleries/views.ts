@@ -1,4 +1,4 @@
-import type { GalleryDetail, GalleryListItem } from '@lensaflow/shared'
+import type { GalleryDetail, GalleryListItem } from '@memora/shared'
 import type { GalleryFull, GallerySummary } from './store.js'
 
 const sameSet = (a: number[], b: number[]) => a.length === b.length && [...a].sort((x, y) => x - y).every((v, i) => v === [...b].sort((x, y) => x - y)[i])

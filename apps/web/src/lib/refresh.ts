@@ -1,4 +1,4 @@
-import { authSession, type AuthSession } from '@lensaflow/shared'
+import { authSession, type AuthSession } from '@memora/shared'
 import { useAuthStore } from '@/stores/auth-store'
 
 /** Alamat dasar API. Dipisah dari api.ts supaya refresh tidak membuat impor melingkar. */

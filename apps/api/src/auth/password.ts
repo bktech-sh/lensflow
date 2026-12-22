@@ -1,5 +1,5 @@
 import { hash, verify, type Algorithm } from '@node-rs/argon2'
-import { PASSWORD_MAX } from '@lensaflow/shared'
+import { PASSWORD_MAX } from '@memora/shared'
 
 // Parameter bawaan @node-rs/argon2 untuk Argon2id: m=19 MiB, t=2, p=1 (sesuai rekomendasi OWASP).
 // Algorithm adalah const enum ambient, tidak bisa diimpor sebagai nilai di sini. 2 = Argon2id (diperiksa di tes).

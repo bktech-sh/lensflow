@@ -6,7 +6,7 @@ const mail = { to: 'foto@cila.test', subject: 'Judul', text: 'Isi', idempotencyK
 
 function sender(handler: (url: string, init: RequestInit) => Response | Promise<Response>) {
   const calls: Array<{ url: string; init: RequestInit }> = []
-  const s = createResendSender({ apiKey: KEY, from: 'LensaFlow <notif@lensaflow.test>', fetchFn: async (url, init) => (calls.push({ url, init }), handler(url, init)) })
+  const s = createResendSender({ apiKey: KEY, from: 'Memora <notif@memora.test>', fetchFn: async (url, init) => (calls.push({ url, init }), handler(url, init)) })
   return { s, calls }
 }
 
@@ -22,7 +22,7 @@ describe('createResendSender', () => {
     expect(h.Authorization).toBe(`Bearer ${KEY}`)
     expect(h['Content-Type']).toBe('application/json')
     expect(h['Idempotency-Key']).toBe('abc:1')
-    expect(JSON.parse(init.body as string)).toEqual({ from: 'LensaFlow <notif@lensaflow.test>', to: ['foto@cila.test'], subject: 'Judul', text: 'Isi' })
+    expect(JSON.parse(init.body as string)).toEqual({ from: 'Memora <notif@memora.test>', to: ['foto@cila.test'], subject: 'Judul', text: 'Isi' })
     expect(init.signal).toBeInstanceOf(AbortSignal) // ada batas waktu
   })
 

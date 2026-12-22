@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { authSession, authUser, type ChangePasswordInput, type GoogleLoginInput, type LoginInput, type UpdateProfileInput } from '@lensaflow/shared'
+import { authSession, authUser, type ChangePasswordInput, type GoogleLoginInput, type LoginInput, type UpdateProfileInput } from '@memora/shared'
 import { api } from '@/lib/api'
 import { cancelRefresh, refreshSession } from '@/lib/refresh'
 import { useAuthStore } from '@/stores/auth-store'

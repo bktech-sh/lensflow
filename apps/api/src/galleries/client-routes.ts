@@ -1,7 +1,7 @@
 import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { z } from 'zod'
-import { clientToken, setSelectionInput, type ClientGalleryView, type SelectionResult } from '@lensaflow/shared'
+import { clientToken, setSelectionInput, type ClientGalleryView, type SelectionResult } from '@memora/shared'
 import type { RateLimiter } from '../auth/rate-limit.js'
 import { imageKey, sniffImageType, type Storage } from '../storage/index.js'
 import type { GalleryByToken, GalleryStore } from './store.js'

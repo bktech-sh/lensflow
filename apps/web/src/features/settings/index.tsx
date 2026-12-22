@@ -4,7 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Info, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { notificationSettings } from '@lensaflow/shared'
+import { notificationSettings } from '@memora/shared'
 import { api, ApiError } from '@/lib/api'
 import { messageOf } from '@/lib/handle-server-error'
 import { useAuthStore } from '@/stores/auth-store'
@@ -49,7 +49,7 @@ function ProfileCard() {
             <FormItem>
               <FormLabel>Email</FormLabel>
               <Input value={user.email} disabled readOnly aria-describedby='email-note' />
-              <FormDescription id='email-note'>Email diubah oleh admin LensaFlow.</FormDescription>
+              <FormDescription id='email-note'>Email diubah oleh admin Memora.</FormDescription>
             </FormItem>
             <FormField
               control={form.control}

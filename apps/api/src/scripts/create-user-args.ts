@@ -14,7 +14,7 @@ const schema = z.object({
 })
 export type CreateUserArgs = z.infer<typeof schema>
 
-export { PASSWORD_MIN } from '@lensaflow/shared'
+export { PASSWORD_MIN } from '@memora/shared'
 const ALLOWED = new Set(['email', 'name', 'studio', 'slug'])
 
 /** Contoh: --email a@b.co --studio "Studio Ari" --slug studio-ari [--name Ari] [--google-only] */

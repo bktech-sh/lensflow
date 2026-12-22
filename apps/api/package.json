@@ -1,5 +1,5 @@
 {
-  "name": "@lensaflow/api",
+  "name": "@memora/api",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -17,7 +17,7 @@
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1195.0",
     "@hono/node-server": "^1.13.0",
-    "@lensaflow/shared": "workspace:*",
+    "@memora/shared": "workspace:*",
     "@node-rs/argon2": "^2.2.2",
     "drizzle-orm": "^0.44.0",
     "hono": "^4.6.0",

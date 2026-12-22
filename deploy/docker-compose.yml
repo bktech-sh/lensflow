@@ -1,5 +1,5 @@
-# API Memora. Tidak membuka port ke host: edge-nginx menjangkaunya lewat jaringan Docker bersama.
-# Nama jaringan edge-nginx: docker inspect edge-nginx --format '{{json .NetworkSettings.Networks}}'
+# API Memora. Tidak membuka port ke host: edge-nginx-1 menjangkaunya lewat jaringan Docker bersama.
+# Di server ini jaringannya bernama `edge` (stack ~/edge), sama dengan bawaan di bawah.
 name: memora
 services:
   memora-api:

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import type { ClientGalleryView, SelectionResult } from '@lensaflow/shared'
+import type { ClientGalleryView, SelectionResult } from '@memora/shared'
 import { ApiError } from '@/lib/api'
 import { saveSelection, submitSelection } from './client-api'
 import { sameSelection, toggleSelection } from './selection-logic'

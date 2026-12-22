@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { AuthSession, AuthUser } from '@lensaflow/shared'
+import type { AuthSession, AuthUser } from '@memora/shared'
 
 /**
  * Sesi hanya hidup di memori. Access token tidak ditulis ke localStorage atau cookie yang bisa dibaca JS:

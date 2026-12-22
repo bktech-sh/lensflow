@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { GalleryDetail } from '@lensaflow/shared'
+import type { GalleryDetail } from '@memora/shared'
 import { clientUrl, selectedFileNames, selectionSummary, whatsappUrl } from './share'
 
 type P = GalleryDetail['photos'][number]

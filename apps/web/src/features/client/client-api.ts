@@ -1,4 +1,4 @@
-import { clientGalleryView, selectionResult } from '@lensaflow/shared'
+import { clientGalleryView, selectionResult } from '@memora/shared'
 import { api, apiUrl } from '@/lib/api'
 
 const base = (token: string) => `/api/s/${encodeURIComponent(token)}`

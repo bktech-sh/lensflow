@@ -1,4 +1,6 @@
 import '@fontsource-variable/inter'
+import '@fontsource/cormorant-garamond/latin-500.css'
+import '@fontsource/cormorant-garamond/latin-600.css'
 import { StrictMode } from 'react'
 import ReactDOM from 'react-dom/client'
 import { QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query'

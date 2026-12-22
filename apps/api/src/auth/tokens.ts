@@ -1,8 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { jwtVerify, SignJWT } from 'jose'
 
-const ISSUER = 'lensaflow'
-const AUDIENCE = 'lensaflow-api'
+const ISSUER = 'memora'
+const AUDIENCE = 'memora-api'
 
 export const ACCESS_TTL_SECONDS = 15 * 60
 export const REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000

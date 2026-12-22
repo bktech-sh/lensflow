@@ -1,6 +1,6 @@
 // Membuat akun fotografer (dan studionya bila belum ada). Pendaftaran publik tidak ada: akun dibuat admin lewat skrip ini.
 // Kata sandi dibaca dari terminal tanpa tampil di layar. Jangan menaruhnya di argumen atau riwayat shell.
-//   pnpm --filter @lensaflow/api user:create --email a@b.co --studio "Studio Ari" --slug studio-ari --name Ari
+//   pnpm --filter @memora/api user:create --email a@b.co --studio "Studio Ari" --slug studio-ari --name Ari
 //   tambahkan --google-only untuk akun yang hanya masuk lewat Google (tanpa kata sandi)
 import { createInterface } from 'node:readline'
 import { eq } from 'drizzle-orm'

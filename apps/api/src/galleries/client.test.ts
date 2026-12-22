@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { authSession, clientGalleryView, galleryCreated, galleryDetail, selectionResult } from '@lensaflow/shared'
+import { authSession, clientGalleryView, galleryCreated, galleryDetail, selectionResult } from '@memora/shared'
 import { hashPassword } from '../auth/password.js'
 import type { UserRecord } from '../auth/store.js'
 import { makeTestApp, post } from '../auth/testing.js'

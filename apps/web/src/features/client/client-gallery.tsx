@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Check, CloudOff, Heart, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
-import type { ClientGalleryView } from '@lensaflow/shared'
+import type { ClientGalleryView } from '@memora/shared'
 import { ApiError } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -15,7 +15,7 @@ function Centered({ title, children }: { title: string; children?: React.ReactNo
   return (
     <main className='grid min-h-svh place-items-center px-6 text-center'>
       <div className='grid max-w-sm gap-2'>
-        <h1 className='text-xl font-semibold tracking-tight'>{title}</h1>
+        <h1 className='font-serif text-2xl font-semibold tracking-tight'>{title}</h1>
         {children}
       </div>
     </main>
@@ -126,7 +126,7 @@ function Gallery({ token, view }: { token: string; view: ClientGalleryView }) {
     <div className='min-h-svh pb-28'>
       <header className='mx-auto max-w-6xl px-4 pt-6 pb-4'>
         <p className='text-sm text-muted-foreground'>{view.studio}</p>
-        <h1 className='text-2xl font-semibold tracking-tight text-balance'>{view.title}</h1>
+        <h1 className='font-serif text-3xl font-semibold tracking-tight text-balance'>{view.title}</h1>
         <p className='mt-1 text-sm text-muted-foreground'>
           Ketuk foto untuk memperbesar. Tandai hati pada foto yang ingin diedit
           {view.maxSelect !== null ? ` (maksimal ${view.maxSelect} foto).` : '.'}

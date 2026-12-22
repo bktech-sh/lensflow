@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { Plus } from 'lucide-react'
-import { galleryListItem, type GalleryListItem } from '@lensaflow/shared'
+import { galleryListItem, type GalleryListItem } from '@memora/shared'
 import { z } from 'zod'
 import { api } from '@/lib/api'
 import { messageOf } from '@/lib/handle-server-error'

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { PASSWORD_MAX, PASSWORD_MIN } from '@lensaflow/shared'
+import { PASSWORD_MAX, PASSWORD_MIN } from '@memora/shared'
 
 export const profileFormSchema = z.object({
   name: z.string().trim().min(1, 'Nama wajib diisi.').max(100, 'Maksimal 100 karakter.'),

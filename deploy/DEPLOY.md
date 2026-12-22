@@ -1,24 +1,28 @@
 # Deploy Memora
 
-Satu lingkungan (produksi sekaligus staging) untuk demo. Nama di antarmuka masih "LensaFlow"; yang memakai nama Memora hanya domain dan nama kontainer.
+Satu lingkungan (produksi sekaligus staging) untuk demo. Nama produk: Memora.
 
 ```
 Browser ── https://memora.bktech.id      ── Vercel (web statis, apps/web)
-        └─ https://api.memora.bktech.id  ── edge-nginx ── kontainer memora-api (server Tencent)
+        └─ https://api.memora.bktech.id  ── edge-nginx-1 ── kontainer memora-api (server Tencent)
                                                             ├─ Supabase Postgres (database)
                                                             └─ Supabase Storage (gambar, lewat S3)
 ```
 
 Web dan API satu situs (`bktech.id`), jadi cookie sesi `SameSite=Lax` terkirim. Aturannya: API tidak boleh berpindah ke domain lain tanpa memindahkan web juga.
 
-## 0. Cek dulu di server
+## 0. Kondisi server (dicek 22 Des 2026)
 
-```bash
-uname -m                                   # x86_64 → build dengan --platform linux/amd64 (langkah 2)
-docker exec edge-nginx nginx -v            # < 1.25.1: lihat catatan http2 di berkas nginx
-docker inspect edge-nginx --format '{{json .NetworkSettings.Networks}}'   # nama jaringan Docker → EDGE_NETWORK
-docker inspect edge-nginx --format '{{json .Mounts}}'                     # lokasi conf.d, letsencrypt, webroot
-```
+- CPU `x86_64`, jadi image dibangun dengan `--platform linux/amd64`.
+- Proxy bersama sudah ada: stack compose `~/edge` (kontainer `edge-nginx-1`, nginx 1.31.8, dan `edge-certbot-1`) yang melayani empat aplikasi lain. Situs baru **tidak** ditulis manual: dipasang dengan `~/edge/add-site.sh`, yang membuat berkas `sites/<domain>.conf` dari `site.conf.template`, meminta sertifikat Let's Encrypt, dan me-reload nginx.
+- Jaringan Docker bersama bernama `edge` (sama dengan bawaan `EDGE_NETWORK` di compose kita).
+- RAM tersedia sekitar 614 MB dari total 1967 MB, dan swap sudah terpakai sekitar 1 GB. Cukup untuk API (batas 256 MB), tapi pantau setelah jalan.
+- Folder `bktech-api`, `fuwang-*`, `lms`, `mabarmin-backend`, dan `edge` milik aplikasi lain: jangan diubah. Memora hidup di `~/memora`.
+
+Template `edge` yang relevan untuk kita:
+- Menimpa `X-Forwarded-For` dengan `$remote_addr`, jadi API (yang membaca entri paling kanan dengan `TRUST_PROXY=true`) melihat IP klien yang benar. Ini sebabnya DNS **tidak boleh** lewat proksi Cloudflare.
+- Membatasi per IP 30 permintaan/detik (burst 60) dan 50 koneksi, di semua jalur. Pembatas laju login ada di API sendiri.
+- `client_max_body_size 1m`. Permintaan buat galeri (hingga 2000 foto) hanya sekitar 0,3 MB, jadi muat.
 
 ## 1. DNS (di pengelola DNS `bktech.id`)
 
@@ -31,12 +35,12 @@ Firewall server: port 80 dan 443 terbuka.
 
 ## 2. Bangun image API di laptop dan kirim ke server
 
-Server hanya punya sisa RAM kecil, jadi image dibangun di laptop.
+Server hanya punya sisa RAM kecil, jadi image dibangun di laptop. Perintah `ssh` meminta passphrase kunci `tencent-vps-1`.
 
 ```bash
 cd platform
 docker buildx build --platform linux/amd64 -t memora-api:latest -f apps/api/Dockerfile --load .
-docker save memora-api:latest | gzip | ssh ubuntu@IP_SERVER 'gunzip | docker load'
+docker save memora-api:latest | gzip | ssh tencent-vps-1 'gunzip | docker load'
 ```
 
 ## 3. Env produksi
@@ -45,9 +49,9 @@ Di laptop, buat `deploy/api.env` dari `apps/api/.env.local`. Skrip tidak menceta
 
 ```bash
 ./deploy/make-api-env.sh
-ssh ubuntu@IP_SERVER 'mkdir -p ~/memora'
-scp deploy/api.env deploy/docker-compose.yml ubuntu@IP_SERVER:~/memora/
-ssh ubuntu@IP_SERVER 'chmod 600 ~/memora/api.env'
+ssh tencent-vps-1 'mkdir -p ~/memora'
+scp deploy/api.env deploy/docker-compose.yml tencent-vps-1:~/memora/
+ssh tencent-vps-1 'chmod 600 ~/memora/api.env'
 ```
 
 Berkas `deploy/*.env` diabaikan git. Jangan kirim isinya ke chat atau commit.
@@ -56,21 +60,26 @@ Berkas `deploy/*.env` diabaikan git. Jangan kirim isinya ke chat atau commit.
 
 ```bash
 cd ~/memora
-EDGE_NETWORK=NAMA_JARINGAN_EDGE docker compose up -d --no-build
+docker compose up -d --no-build
 docker compose logs --tail 20          # harus ada: gambar disimpan di S3 bucket "...", api di http://localhost:3000
 docker inspect memora-api --format '{{.State.Health.Status}}'     # healthy
 docker stats --no-stream memora-api    # pantau memori (batas 256 MB)
 ```
 
-Port tidak dibuka ke host. Satu-satunya jalan masuk adalah edge-nginx lewat jaringan Docker.
+Port tidak dibuka ke host. Satu-satunya jalan masuk adalah `edge-nginx-1` lewat jaringan `edge`.
 
-## 5. nginx dan sertifikat
+## 5. Pasang situs di edge dan minta sertifikat
 
-1. Salin `deploy/nginx/api.memora.bktech.id.conf` ke `conf.d` milik edge-nginx. Cocokkan jalur sertifikat dan webroot dengan situs lain di server.
-2. Sertifikat belum ada, jadi **dua blok pertama dulu**: untuk sementara beri komentar blok `listen 443`, lalu `docker exec edge-nginx nginx -t && docker exec edge-nginx nginx -s reload`.
-3. Minta sertifikat dengan cara yang sama seperti situs lain (perintah `certbot certonly --webroot -w /var/www/certbot -d api.memora.bktech.id` lewat kontainer `edge-certbot`).
-4. Aktifkan lagi blok 443, lalu `nginx -t` dan reload.
-5. Uji dari mana saja:
+Syarat: DNS `api.memora.bktech.id` sudah mengarah ke server (langkah 1, awan abu-abu bila Cloudflare) dan port 80/443 terbuka, karena Let's Encrypt memeriksa lewat port 80. API di langkah 4 tidak harus sudah jalan: upstream di-resolve per permintaan.
+
+```bash
+cd ~/edge
+./add-site.sh api.memora.bktech.id memora-api:3000 EMAIL_KAMU
+```
+
+Skrip ini aman dijalankan ulang. Kalau permintaan sertifikat gagal, situs tetap melayani sertifikat sementara dan skrip keluar dengan pesan galat: periksa DNS dan port, lalu jalankan lagi. Skrip menyentuh proxy yang melayani aplikasi lain, jadi pastikan perintahnya persis di atas (domain, upstream, email).
+
+Uji dari mana saja:
 
 ```bash
 curl -s https://api.memora.bktech.id/health            # {"ok":true}
@@ -105,9 +114,9 @@ curl -s https://api.memora.bktech.id/health/db         # {"ok":true}
 
 ## Operasional
 
-- **Log:** `docker compose logs -f --tail 100` di `~/memora`.
-- **Update:** ulangi langkah 2, lalu `docker compose up -d --no-build`. Bila ada migrasi baru, jalankan dulu dari laptop: `pnpm --filter @lensaflow/api db:migrate`.
+- **Log:** `docker compose logs -f --tail 100` di `~/memora`. Log akses nginx (JSON) di `docker logs --tail 50 edge-nginx-1`.
+- **Update:** ulangi langkah 2, lalu `docker compose up -d --no-build`. Bila ada migrasi baru, jalankan dulu dari laptop: `pnpm --filter @memora/api db:migrate`.
 - **Rollback:** simpan tag lama (`docker tag memora-api:latest memora-api:prev` sebelum memuat yang baru), lalu `TAG=prev docker compose up -d --no-build`.
-- **Akun baru:** dari laptop, `pnpm --filter @lensaflow/api user:create ...` (terhubung ke database yang sama).
+- **Akun baru:** dari laptop, `pnpm --filter @memora/api user:create ...` (terhubung ke database yang sama).
 - **Backup:** database di Supabase. Aktifkan backup di paketnya atau jadwalkan `pg_dump` sendiri. Gambar di bucket bisa dibuat ulang hanya dari Drive fotografer.
 - **Batas:** satu replika saja. Pembatas laju, pekerja notifikasi, dan pemroses galeri berjalan di dalam proses dan menyimpan keadaan di memori.

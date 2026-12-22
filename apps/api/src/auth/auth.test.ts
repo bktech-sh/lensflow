@@ -1,6 +1,6 @@
 import { generateKeyPair, SignJWT } from 'jose'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { authSession } from '@lensaflow/shared'
+import { authSession } from '@memora/shared'
 import { createGoogleVerifier } from './google.js'
 import { hashPassword } from './password.js'
 import { REFRESH_COOKIE } from './routes.js'
@@ -131,7 +131,7 @@ describe('GET /api/auth/me dan penjaga rute', () => {
   it('token tanpa tanda tangan (alg none) ditolak', async () => {
     const { app } = makeTestApp({ users: [baseUser()] })
     const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url')
-    const none = `${b64({ alg: 'none', typ: 'JWT' })}.${b64({ sub: baseUser().id, sid: baseUser().studioId, iss: 'lensaflow', aud: 'lensaflow-api', exp: 9999999999 })}.`
+    const none = `${b64({ alg: 'none', typ: 'JWT' })}.${b64({ sub: baseUser().id, sid: baseUser().studioId, iss: 'memora', aud: 'memora-api', exp: 9999999999 })}.`
     expect((await get(app, none)).status).toBe(401)
   })
 

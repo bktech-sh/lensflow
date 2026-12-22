@@ -11,7 +11,7 @@ export function SignIn() {
         <CardHeader>
           <CardTitle className='text-lg tracking-tight'>Masuk</CardTitle>
           <CardDescription>
-            Masuk ke dashboard studio. Akun dibuat oleh admin LensaFlow.
+            Masuk ke dashboard studio. Akun dibuat oleh admin Memora.
           </CardDescription>
         </CardHeader>
         <CardContent>

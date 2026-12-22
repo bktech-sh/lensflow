@@ -1,4 +1,4 @@
-import type { GalleryDetail } from '@lensaflow/shared'
+import type { GalleryDetail } from '@memora/shared'
 
 /** Link yang dikirim ke klien. */
 export function clientUrl(origin: string, token: string): string {

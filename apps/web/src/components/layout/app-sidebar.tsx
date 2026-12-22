@@ -34,7 +34,7 @@ export function AppSidebar() {
             <SidebarMenuButton size='lg' asChild className='hover:bg-transparent active:bg-transparent'>
               <Link to='/' onClick={() => setOpenMobile(false)}>
                 <Logo className='size-8 shrink-0' />
-                <span className='truncate text-base font-semibold tracking-tight'>LensaFlow</span>
+                <span className='truncate font-serif text-xl font-semibold tracking-tight'>Memora</span>
               </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>

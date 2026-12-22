@@ -73,7 +73,7 @@ export function createNotifier(deps: NotifierDeps) {
       'Lihat pilihan dan salin nama file untuk Lightroom:',
       `${appUrl}/galleries/${full.gallery.id}`,
       '',
-      'LensaFlow',
+      'Memora',
       'Kamu menerima ini karena mengaktifkannya di Pengaturan. Matikan di sana kapan saja.',
     ].join('\n')
 

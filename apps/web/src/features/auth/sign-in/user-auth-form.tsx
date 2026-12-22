@@ -23,7 +23,7 @@ function explain(e: unknown, google: boolean): string {
   if (e instanceof ApiError) {
     if (e.status === 0) return e.message
     if (e.status === 429) return 'Terlalu banyak percobaan. Coba lagi beberapa menit lagi.'
-    if (google && e.status === 403) return 'Akun Google ini belum terdaftar. Hubungi admin LensaFlow.'
+    if (google && e.status === 403) return 'Akun Google ini belum terdaftar. Hubungi admin Memora.'
     if (e.status === 401) return google ? 'Login Google gagal diverifikasi. Coba lagi.' : 'Email atau kata sandi salah.'
   }
   return 'Gagal masuk. Coba lagi.'

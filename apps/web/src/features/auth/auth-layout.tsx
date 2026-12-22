@@ -6,7 +6,7 @@ export function AuthLayout({ children }: { children: React.ReactNode }) {
       <div className='mx-auto flex w-full flex-col justify-center gap-2 py-8'>
         <div className='mb-4 flex items-center justify-center gap-2'>
           <Logo className='size-8' />
-          <h1 className='text-xl font-semibold tracking-tight'>LensaFlow</h1>
+          <h1 className='font-serif text-3xl font-semibold tracking-tight'>Memora</h1>
         </div>
         {children}
       </div>
