@@ -1,0 +1,35 @@
+# API Memora. Tidak membuka port ke host: edge-nginx menjangkaunya lewat jaringan Docker bersama.
+# Nama jaringan edge-nginx: docker inspect edge-nginx --format '{{json .NetworkSettings.Networks}}'
+name: memora
+services:
+  memora-api:
+    image: memora-api:${TAG:-latest}
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+    container_name: memora-api
+    env_file: ./api.env
+    restart: unless-stopped
+    init: true
+    mem_limit: 256m
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      edge:
+        aliases:
+          - memora-api
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+networks:
+  edge:
+    external: true
+    name: ${EDGE_NETWORK:-edge}

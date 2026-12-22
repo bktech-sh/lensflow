@@ -15,3 +15,6 @@ node_modules
 .vite
 *.log
 .DS_Store
+
+# Rahasia produksi hasil deploy/make-api-env.sh
+deploy/*.env
