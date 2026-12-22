@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { ArrowLeft, FolderOpen, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { createGalleryInput, galleryCreated } from '@memora/shared'
+import { createGalleryInput, galleryCreated, quotaMessage } from '@memora/shared'
 import { api } from '@/lib/api'
 import { describeExpansion, DRIVE_SCOPES, DriveError, expandSelection, MAX_PHOTOS, type Expansion } from '@/lib/drive'
 import { loadPicker, openDrivePicker, pickerConfig, requestDriveToken } from '@/lib/google'
@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { denialFor, UsageNote, useUsage } from './usage'
 
 interface Picked {
   token: string
@@ -33,6 +34,7 @@ export function NewGalleryPage() {
   const [picked, setPicked] = useState<Picked | null>(null)
   const [busy, setBusy] = useState<'loading' | 'picking' | null>(cfg ? 'loading' : null)
   const [pickError, setPickError] = useState<string | null>(null)
+  const usage = useUsage().data
   const ready = useRef(false)
 
   // Muat skrip Google lebih dulu supaya popup izin tidak diblokir browser saat tombol ditekan.
@@ -90,7 +92,9 @@ export function NewGalleryPage() {
     ? createGalleryInput.safeParse({ title, maxSelect: parsedMax, driveFileIds: picked.expansion.ids })
     : null
   const maxInvalid = parsedMax !== null && (!Number.isInteger(parsedMax) || parsedMax < 1)
-  const canCreate = !!picked && picked.expansion.ids.length > 0 && !picked.expansion.overLimit && !!payload?.success && !maxInvalid
+  const denial = usage && picked ? denialFor(usage, picked.expansion.ids.length) : null
+  const quotaNote = usage && denial ? quotaMessage(usage.plan, denial, picked!.expansion.ids.length) : null
+  const canCreate = !!picked && picked.expansion.ids.length > 0 && !picked.expansion.overLimit && !!payload?.success && !maxInvalid && !denial
 
   const create = useMutation({
     mutationFn: () =>
@@ -101,6 +105,7 @@ export function NewGalleryPage() {
       }),
     onSuccess: async (g) => {
       await qc.invalidateQueries({ queryKey: ['galleries'] })
+      await qc.invalidateQueries({ queryKey: ['usage'] })
       toast.success('Galeri dibuat. Foto sedang disiapkan.')
       await navigate({ to: '/galleries/$id', params: { id: g.id } })
     },
@@ -123,6 +128,7 @@ export function NewGalleryPage() {
         <div className='mb-6'>
           <h2 className='text-2xl font-semibold tracking-tight'>Galeri baru</h2>
           <p className='text-muted-foreground'>Pilih foto dari Google Drive. Foto asli tetap di Drive-mu; yang disalin hanya versi preview.</p>
+          <UsageNote />
         </div>
 
         {!cfg && (
@@ -202,6 +208,11 @@ export function NewGalleryPage() {
             {picked && picked.expansion.ids.length > MAX_PHOTOS && <p className='text-sm text-destructive'>Maksimal {MAX_PHOTOS} foto per galeri.</p>}
             {picked && !title.trim() && picked.expansion.ids.length > 0 && <p className='text-sm text-muted-foreground'>Isi judul dulu.</p>}
           </div>
+          {quotaNote && (
+            <p role='alert' className='text-sm text-destructive'>
+              {quotaNote}
+            </p>
+          )}
         </div>
       </Main>
     </>

@@ -13,6 +13,7 @@
     "db:migrate": "tsx --env-file-if-exists=.env.local src/db/migrate.ts",
     "user:create": "tsx --env-file-if-exists=.env.local src/scripts/create-user.ts",
     "invite": "tsx --env-file-if-exists=.env.local src/scripts/invite.ts",
+    "studio": "tsx --env-file-if-exists=.env.local src/scripts/studio.ts",
     "demo": "tsx src/dev/demo.ts"
   },
   "dependencies": {

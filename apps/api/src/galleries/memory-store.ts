@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { quotaCheck, type PlanId } from '@memora/shared'
 import type { GalleryByToken, GalleryFull, GalleryRow, GalleryStore, GallerySummary, PhotoPatch, PhotoRow } from './store.js'
 
 /** Implementasi di memori, hanya untuk tes. Meniru aturan isolasi studio dari store asli. */
@@ -8,6 +9,8 @@ export function createMemoryGalleryStore() {
   /** galleryId -> posisi foto terpilih */
   const picks = new Map<string, Set<number>>()
   const studioNames = new Map<string, string>()
+  const studioPlans = new Map<string, PlanId>()
+  const planOf = (studioId: string): PlanId => studioPlans.get(studioId) ?? 'free'
   const inGallery = (id: string) => [...phs.values()].filter((p) => p.galleryId === id).sort((a, b) => a.position - b.position)
 
   const store: GalleryStore = {
@@ -45,6 +48,18 @@ export function createMemoryGalleryStore() {
         phs.set(p.id, p)
       })
       return g
+    },
+    async createWithinQuota(studioId, input, driveFileIds) {
+      // Tanpa await antara hitungan dan penyisipan: setara dengan transaksi yang mengunci studio.
+      const used = await store.usageForStudio(studioId)
+      const denial = quotaCheck(used.plan, used, driveFileIds.length)
+      if (denial) return { ok: false as const, plan: used.plan, denial }
+      return { ok: true as const, gallery: await store.insertGallery(studioId, input, driveFileIds) }
+    },
+    async usageForStudio(studioId) {
+      const mine = [...gals.values()].filter((g) => g.studioId === studioId)
+      const ids = new Set(mine.map((g) => g.id))
+      return { plan: planOf(studioId), galleries: mine.length, photos: [...phs.values()].filter((p) => ids.has(p.galleryId)).length }
     },
     async getByClientToken(token): Promise<GalleryByToken | null> {
       const g = [...gals.values()].find((x) => x.clientToken === token)
@@ -102,6 +117,8 @@ export function createMemoryGalleryStore() {
     galleries: gals,
     /** Untuk tes: nama studio yang tampil di halaman klien. */
     setStudioName: (studioId: string, name: string) => studioNames.set(studioId, name),
+    /** Untuk tes: paket studio (bawaan 'free', seperti di database). */
+    setStudioPlan: (studioId: string, plan: PlanId) => studioPlans.set(studioId, plan),
     photos: phs,
     /** Untuk tes: simulasikan klien memilih foto dan mengirim. */
     pick(galleryId: string, positions: number[], submit = false) {

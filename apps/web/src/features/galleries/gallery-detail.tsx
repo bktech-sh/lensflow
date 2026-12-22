@@ -130,6 +130,7 @@ function Detail({ g }: { g: GalleryDetail }) {
       toast.success('Mencoba ulang foto yang gagal.')
       await qc.invalidateQueries({ queryKey: ['gallery', g.id] })
       await qc.invalidateQueries({ queryKey: ['galleries'] })
+      await qc.invalidateQueries({ queryKey: ['usage'] })
     },
     onError: (e) => toast.error(e instanceof ApiError ? e.message : 'Izin Google tidak diberikan.'),
   })
@@ -140,6 +141,7 @@ function Detail({ g }: { g: GalleryDetail }) {
       toast.success(closed ? 'Akses klien ditutup.' : 'Akses klien dibuka.')
       await qc.invalidateQueries({ queryKey: ['gallery', g.id] })
       await qc.invalidateQueries({ queryKey: ['galleries'] })
+      await qc.invalidateQueries({ queryKey: ['usage'] })
     },
     onError: (e) => toast.error(messageOf(e)),
   })
@@ -154,6 +156,7 @@ function Detail({ g }: { g: GalleryDetail }) {
       await navigate({ to: '/' })
       qc.removeQueries({ queryKey: ['gallery', g.id] })
       await qc.invalidateQueries({ queryKey: ['galleries'] })
+      await qc.invalidateQueries({ queryKey: ['usage'] })
     },
     onError: (e) => toast.error(messageOf(e)),
   })

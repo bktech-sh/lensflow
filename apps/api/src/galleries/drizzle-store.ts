@@ -1,4 +1,5 @@
-import { and, eq, inArray, sql } from 'drizzle-orm'
+import { and, count, eq, inArray, sql } from 'drizzle-orm'
+import { quotaCheck, type PlanId } from '@memora/shared'
 import type { Db } from '../db/client.js'
 import { galleries, photos, selections, studios } from '../db/schema.js'
 import type { GalleryByToken, GalleryFull, GalleryRow, GalleryStore, GallerySummary, PhotoPatch, PhotoRow } from './store.js'
@@ -79,6 +80,38 @@ export function createDrizzleGalleryStore(db: Db): GalleryStore {
         await tx.insert(photos).values(driveFileIds.map((driveFileId, position) => ({ galleryId: g.id, position, driveFileId })))
         return g
       })
+    },
+
+    async createWithinQuota(studioId, input, driveFileIds) {
+      return db.transaction(async (tx) => {
+        // Kunci baris studio: pembuatan galeri oleh studio yang sama berjalan satu per satu, jadi hitungan di bawah tidak basi.
+        const [studio] = await tx.select({ plan: studios.plan }).from(studios).where(eq(studios.id, studioId)).for('update')
+        if (!studio) throw new Error('studio tidak ada')
+        const [g] = await tx.select({ n: count() }).from(galleries).where(eq(galleries.studioId, studioId))
+        const [p] = await tx
+          .select({ n: count() })
+          .from(photos)
+          .innerJoin(galleries, eq(galleries.id, photos.galleryId))
+          .where(eq(galleries.studioId, studioId))
+        const denial = quotaCheck(studio.plan, { galleries: g?.n ?? 0, photos: p?.n ?? 0 }, driveFileIds.length)
+        if (denial) return { ok: false as const, plan: studio.plan, denial }
+
+        const [row] = await tx.insert(galleries).values({ studioId, ...input }).returning(galleryCols)
+        if (!row) throw new Error('gagal membuat galeri')
+        await tx.insert(photos).values(driveFileIds.map((driveFileId, position) => ({ galleryId: row.id, position, driveFileId })))
+        return { ok: true as const, gallery: row }
+      })
+    },
+
+    async usageForStudio(studioId) {
+      const [studio] = await db.select({ plan: studios.plan }).from(studios).where(eq(studios.id, studioId)).limit(1)
+      const [g] = await db.select({ n: count() }).from(galleries).where(eq(galleries.studioId, studioId))
+      const [p] = await db
+        .select({ n: count() })
+        .from(photos)
+        .innerJoin(galleries, eq(galleries.id, photos.galleryId))
+        .where(eq(galleries.studioId, studioId))
+      return { plan: (studio?.plan ?? 'free') as PlanId, galleries: g?.n ?? 0, photos: p?.n ?? 0 }
     },
 
     async getByClientToken(token): Promise<GalleryByToken | null> {

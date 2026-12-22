@@ -1,4 +1,4 @@
-import type { ProcessingStatus } from '@memora/shared'
+import type { PlanId, ProcessingStatus, QuotaDenial } from '@memora/shared'
 
 export interface GalleryRow {
   id: string
@@ -66,6 +66,18 @@ export interface GalleryStore {
     input: { title: string; maxSelect: number | null; clientToken: string },
     driveFileIds: string[]
   ): Promise<GalleryRow>
+  /**
+   * Seperti insertGallery, tapi menegakkan kuota paket studio. Pemeriksaan dan penyisipan terjadi dalam satu
+   * transaksi yang mengunci baris studio, jadi dua pembuatan bersamaan tidak bisa sama-sama lolos di batas.
+   * Hanya ini yang boleh dipakai rute; insertGallery (tanpa kuota) untuk tes dan seed.
+   */
+  createWithinQuota(
+    studioId: string,
+    input: { title: string; maxSelect: number | null; clientToken: string },
+    driveFileIds: string[]
+  ): Promise<{ ok: true; gallery: GalleryRow } | { ok: false; plan: PlanId; denial: QuotaDenial }>
+  /** Paket dan pemakaian studio: jumlah galeri, dan jumlah foto di semua galerinya (semua status). */
+  usageForStudio(studioId: string): Promise<{ plan: PlanId; galleries: number; photos: number }>
   /** Dipakai halaman klien. Token acak 192 bit; tidak ada filter studio. */
   getByClientToken(token: string): Promise<GalleryByToken | null>
   /** Mengganti seluruh pilihan klien. Hanya foto "ready" milik galeri ini yang dihitung. Mengembalikan posisi yang tersimpan. */

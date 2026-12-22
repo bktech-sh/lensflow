@@ -36,7 +36,7 @@ beforeAll(async () => {
   await migrate(pdb, { migrationsFolder: path.resolve(here, '../../drizzle') })
   db = pdb as unknown as Db
   const hash = await hashPassword(PASSWORD)
-  const [a, b] = await db.insert(schema.studios).values([{ slug: 'a', name: 'Studio A' }, { slug: 'b', name: 'Studio B' }]).returning()
+  const [a, b] = await db.insert(schema.studios).values([{ slug: 'a', name: 'Studio A', plan: 'unlimited' }, { slug: 'b', name: 'Studio B', plan: 'unlimited' }]).returning()
   studioA = a!.id
   studioB = b!.id
   const [ua, ub] = await db
@@ -570,5 +570,129 @@ describe('Pendaftaran dengan kode undangan (SQL asli)', () => {
     expect((await post('/api/auth/register', { code, name: 'X', studioName: 'Y', email: 'dua@studio.test', password: 'kata-sandi-baru-12345' })).status).toBe(403)
     const slug = (await db.select().from(schema.studios).where(eq(schema.studios.id, session.user.studioId)))[0]!.slug
     expect(slug).toMatch(/^studio-http-[a-z0-9]{6}$/)
+  })
+})
+
+describe('Kuota studio (SQL asli)', () => {
+  const input = (n: string) => ({ title: `Galeri ${n}`, maxSelect: null, clientToken: `quota-${n}-`.padEnd(32, 'q') })
+  const ids = (n: number, tag = 'd') => Array.from({ length: n }, (_, i) => `${tag}${i}`)
+  const newStudio = async (slug: string, plan: 'free' | 'pro' | 'unlimited' = 'free') =>
+    (await db.insert(schema.studios).values({ slug, name: `Studio ${slug}`, plan }).returning())[0]!.id
+
+  it('kolom plan bawaan free, dan basis data menolak nilai paket yang tidak dikenal', async () => {
+    const [row] = await db.insert(schema.studios).values({ slug: 'q-default', name: 'Q' }).returning()
+    expect(row!.plan).toBe('free')
+    await expect(db.execute(sql`update studios set plan = 'gold' where slug = 'q-default'`)).rejects.toThrow()
+  })
+
+  it('usageForStudio: paket, jumlah galeri, dan semua foto (semua status), hanya milik studio itu', async () => {
+    const s = createDrizzleGalleryStore(db)
+    const a = await newStudio('q-usage-a', 'pro')
+    const b = await newStudio('q-usage-b')
+    const g = await s.insertGallery(a, input('u1'), ids(4))
+    await s.insertGallery(a, input('u2'), ids(3))
+    await s.insertGallery(b, input('u3'), ids(9))
+    const first = (await s.photosWithStatus(g.id, 'processing'))[0]!
+    await s.updatePhoto(first.id, { status: 'failed', error: 'gagal' })
+    expect(await s.usageForStudio(a)).toEqual({ plan: 'pro', galleries: 2, photos: 7 })
+    expect(await s.usageForStudio(b)).toEqual({ plan: 'free', galleries: 1, photos: 9 })
+    expect(await s.usageForStudio('99999999-9999-4999-8999-999999999999')).toEqual({ plan: 'free', galleries: 0, photos: 0 })
+  })
+
+  it('batas galeri: tiga boleh, keempat ditolak, dan penolakan tidak menyisakan galeri atau foto', async () => {
+    const s = createDrizzleGalleryStore(db)
+    const st = await newStudio('q-galleries')
+    for (const n of ['1', '2', '3']) expect((await s.createWithinQuota(st, input(`g${n}`), ids(2))).ok).toBe(true)
+    const photosBefore = (await db.select().from(schema.photos)).length
+    const denied = await s.createWithinQuota(st, input('g4'), ids(2))
+    expect(denied).toMatchObject({ ok: false, plan: 'free', denial: { reason: 'galleries', limit: 3, used: 3 } })
+    expect((await s.usageForStudio(st)).galleries).toBe(3)
+    expect((await db.select().from(schema.photos)).length).toBe(photosBefore)
+  })
+
+  it('batas foto 300: tepat di batas boleh, satu lebih ditolak', async () => {
+    const s = createDrizzleGalleryStore(db)
+    const st = await newStudio('q-photos')
+    expect((await s.createWithinQuota(st, input('p1'), ids(250))).ok).toBe(true)
+    expect(await s.createWithinQuota(st, input('p2'), ids(51, 'e'))).toMatchObject({ ok: false, denial: { reason: 'photos', limit: 300, used: 250 } })
+    expect((await s.createWithinQuota(st, input('p3'), ids(50, 'f'))).ok).toBe(true)
+    expect((await s.usageForStudio(st)).photos).toBe(300)
+  })
+
+  it('dua pembuatan bersamaan dengan satu slot tersisa: tepat satu berhasil dan tidak ada galeri berlebih', async () => {
+    const s = createDrizzleGalleryStore(db)
+    const st = await newStudio('q-race')
+    await s.createWithinQuota(st, input('r1'), ids(1))
+    await s.createWithinQuota(st, input('r2'), ids(1))
+    const rs = await Promise.all([s.createWithinQuota(st, input('r3'), ids(1, 'x')), s.createWithinQuota(st, input('r4'), ids(1, 'y'))])
+    expect(rs.filter((r) => r.ok)).toHaveLength(1)
+    expect((await s.usageForStudio(st)).galleries).toBe(3)
+  })
+
+  it('createWithinQuota mengunci baris studio (FOR UPDATE) sebelum menghitung', async () => {
+    // PGlite hanya punya satu koneksi, jadi balapan nyata tidak bisa dipancing di sini. Yang bisa dibuktikan: kunci ada di SQL-nya.
+    const queries: string[] = []
+    const spy = drizzle(pg, { schema, logger: { logQuery: (q: string) => void queries.push(q) } }) as unknown as Db
+    const st = await newStudio('q-lock')
+    await createDrizzleGalleryStore(spy).createWithinQuota(st, input('l1'), ids(1))
+    const lockIdx = queries.findIndex((q) => /from "studios"/i.test(q) && /for update/i.test(q))
+    const countIdx = queries.findIndex((q) => /count\(\*\)/i.test(q))
+    expect(lockIdx).toBeGreaterThanOrEqual(0)
+    expect(countIdx).toBeGreaterThan(lockIdx) // kunci diambil lebih dulu daripada menghitung
+  })
+
+  it('paket Tanpa batas melewati batas Gratis, dan studio lain tidak ikut terhitung', async () => {
+    const s = createDrizzleGalleryStore(db)
+    const big = await newStudio('q-unlimited', 'unlimited')
+    const small = await newStudio('q-small')
+    for (let i = 0; i < 5; i++) expect((await s.createWithinQuota(big, input(`b${i}`), ids(100, `b${i}-`))).ok).toBe(true)
+    expect((await s.createWithinQuota(small, input('s1'), ids(5))).ok).toBe(true)
+  })
+
+  it('menghapus galeri membebaskan kuota; mengganti paket langsung berlaku', async () => {
+    const s = createDrizzleGalleryStore(db)
+    const st = await newStudio('q-free-slot')
+    const made: string[] = []
+    for (const n of ['1', '2', '3']) {
+      const r = await s.createWithinQuota(st, input(`f${n}`), ids(1))
+      if (r.ok) made.push(r.gallery.id)
+    }
+    expect((await s.createWithinQuota(st, input('f4'), ids(1))).ok).toBe(false)
+    expect(await s.deleteGallery(st, made[0]!)).toBe(true)
+    expect((await s.createWithinQuota(st, input('f5'), ids(1))).ok).toBe(true)
+    expect((await s.createWithinQuota(st, input('f6'), ids(1))).ok).toBe(false)
+    await db.update(schema.studios).set({ plan: 'pro' }).where(eq(schema.studios.id, st))
+    expect((await s.createWithinQuota(st, input('f7'), ids(1))).ok).toBe(true)
+  })
+
+  it('alur HTTP: /usage dan 403 di batas, dengan SQL asli', async () => {
+    const st = await newStudio('q-http')
+    await db.insert(schema.users).values({ studioId: st, email: 'q-http@studio.test', name: 'Q', passwordHash: await hashPassword(PASSWORD) })
+    const origins = ['http://localhost:5391']
+    const store = createDrizzleGalleryStore(db)
+    const storage = memoryStorage()
+    const processor = createGalleryProcessor({ store, storage, drive: createDriveClient({ fetchFn: async () => new Response('x', { status: 500 }), retryDelayMs: 0 }), log: () => undefined })
+    const app = createApp({
+      pingDb: async () => true,
+      webOrigins: origins,
+      galleries: { store, processor, storage, log: () => {} },
+      notifications: { store: createDrizzleNotificationStore(db), emailAvailable: false },
+      client: { store, storage, limiter: createRateLimiter(), clientIp: () => '203.0.113.9' },
+      auth: { store: createDrizzleAuthStore(db), google: null, jwtKey: secretKey('rahasia-uji-yang-panjang-sekali-0123456789'), cookieSecure: false, webOrigins: origins, limiter: createRateLimiter(), clientIp: () => '203.0.113.9' },
+    })
+    const login = await app.request('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'q-http@studio.test', password: PASSWORD }) })
+    const token = authSession.parse(await login.json()).accessToken
+    const call = (method: string, p: string, body?: unknown) =>
+      app.request(p, { method, headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) })
+
+    expect(await (await call('GET', '/api/galleries/usage')).json()).toMatchObject({ plan: 'free', used: { galleries: 0, photos: 0 }, limits: { maxGalleries: 3, maxPhotos: 300 } })
+    for (let i = 0; i < 3; i++) {
+      expect((await call('POST', '/api/galleries', { title: `G${i}`, driveFileIds: ['f', 'g'], driveAccessToken: 'x'.repeat(20) })).status).toBe(201)
+      await processor.idle()
+    }
+    const denied = await call('POST', '/api/galleries', { title: 'Keempat', driveFileIds: ['f'], driveAccessToken: 'x'.repeat(20) })
+    expect(denied.status).toBe(403)
+    expect(await denied.json()).toMatchObject({ code: 'quota_galleries', limit: 3, used: 3 })
+    expect(await (await call('GET', '/api/galleries/usage')).json()).toMatchObject({ used: { galleries: 3, photos: 6 } })
   })
 })

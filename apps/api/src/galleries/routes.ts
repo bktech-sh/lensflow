@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { Hono, type MiddlewareHandler } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { z } from 'zod'
-import { createGalleryRequest, retryGalleryRequest, setAccessInput, type GalleryCreated } from '@memora/shared'
+import { createGalleryRequest, PLANS, quotaMessage, retryGalleryRequest, setAccessInput, type GalleryCreated, type StudioUsage } from '@memora/shared'
 import type { AuthEnv } from '../auth/routes.js'
 import { galleryPrefix, imageKey, sniffImageType, type Storage } from '../storage/index.js'
 import type { GalleryProcessor } from './processor.js'
@@ -36,6 +36,18 @@ export function createGalleryRoutes({ store, processor, storage, authenticate, l
     return c.json(rows.map(toListItem))
   })
 
+  // Paket dan pemakaian studio, untuk ditampilkan di dashboard. Harus didaftarkan sebelum '/:id'.
+  app.get('/usage', async (c) => {
+    const u = await store.usageForStudio(c.get('auth').studioId)
+    const plan = PLANS[u.plan]
+    return c.json({
+      plan: u.plan,
+      planName: plan.name,
+      limits: { maxGalleries: plan.maxGalleries, maxPhotos: plan.maxPhotos },
+      used: { galleries: u.galleries, photos: u.photos },
+    } satisfies StudioUsage)
+  })
+
   app.post('/', async (c) => {
     const parsed = createGalleryRequest.safeParse(await c.req.json().catch(() => null))
     if (!parsed.success) return c.json({ error: 'permintaan tidak valid' }, 400)
@@ -47,7 +59,12 @@ export function createGalleryRoutes({ store, processor, storage, authenticate, l
 
     const uniqueIds = [...new Set(driveFileIds)]
     const clientToken = randomBytes(24).toString('base64url')
-    const gallery = await store.insertGallery(studioId, { title, maxSelect, clientToken }, uniqueIds)
+    const made = await store.createWithinQuota(studioId, { title, maxSelect, clientToken }, uniqueIds)
+    if (!made.ok) {
+      // 403, bukan 401: 401 berarti sesi habis dan membuat dashboard mengeluarkan pengguna.
+      return c.json({ error: quotaMessage(made.plan, made.denial, uniqueIds.length), code: `quota_${made.denial.reason}`, limit: made.denial.limit, used: made.denial.used }, 403)
+    }
+    const gallery = made.gallery
     processor.start(gallery.id, driveAccessToken)
     return c.json({ id: gallery.id, clientToken: gallery.clientToken } satisfies GalleryCreated, 201)
   })

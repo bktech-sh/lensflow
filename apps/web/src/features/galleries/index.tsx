@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { UsageNote } from './usage'
 
 const STATUS = {
   processing: { label: 'Diproses', className: 'bg-warning/15 text-warning' },
@@ -45,6 +46,7 @@ export function GalleriesPage() {
           <div>
             <h2 className='text-2xl font-semibold tracking-tight'>Galeri</h2>
             <p className='text-muted-foreground'>Galeri foto yang kamu bagikan ke klien, dan pilihan mereka.</p>
+            <UsageNote />
           </div>
           <Button asChild>
             <Link to='/galleries/new'>

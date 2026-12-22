@@ -7,6 +7,8 @@ import {
 } from 'drizzle-orm/pg-core';
 
 export const processingStatus = pgEnum('processing_status', ['processing', 'ready', 'failed']);
+/** Paket studio, menentukan kuota galeri dan foto. Batasnya ada di @memora/shared (PLANS). */
+export const studioPlan = pgEnum('studio_plan', ['free', 'pro', 'unlimited']);
 
 const id = () => uuid('id').primaryKey().default(sql`gen_random_uuid()`);
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
@@ -17,6 +19,7 @@ export const studios = pgTable('studios', {
   name: text('name').notNull(),
   /** Email penerima notifikasi (klien kirim pilihan). Null = notifikasi mati. Diisi sendiri oleh fotografer di Pengaturan. */
   notifyEmail: text('notify_email'),
+  plan: studioPlan('plan').notNull().default('free'),
   createdAt: createdAt(),
 }, (t) => [uniqueIndex('studios_slug_uq').on(t.slug)]).enableRLS();
 
