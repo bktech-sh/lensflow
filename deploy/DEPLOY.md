@@ -35,6 +35,8 @@ Firewall server: port 80 dan 443 terbuka.
 
 ## 2. Bangun image API di laptop dan kirim ke server
 
+> Cara manual, dipakai untuk deploy pertama atau bila CI sedang bermasalah. Untuk pemakaian sehari-hari, deploy API otomatis lewat bagian 9.
+
 Server hanya punya sisa RAM kecil, jadi image dibangun di laptop. Perintah `ssh` meminta passphrase kunci `tencent-vps-1`.
 
 ```bash
@@ -112,11 +114,86 @@ curl -s https://api.memora.bktech.id/health/db         # {"ok":true}
 4. Buka link klien `/s/<token>` di HP, pilih foto, kirim.
 5. Hapus galeri uji, dan cek bucket kembali bersih.
 
+## 9. CI/CD: deploy API otomatis dari GitHub Actions
+
+Alur ([.github/workflows/ci.yml](../.github/workflows/ci.yml)): setiap PR dan push ke `main` menjalankan typecheck, tes, dan build. Push ke `main` yang menyentuh `apps/api`, `packages/shared`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `package.json`, atau `.dockerignore` lanjut: bangun image `linux/amd64`, kirim ke server lewat SSH, jalankan `deploy.sh`, lalu cek `https://api.memora.bktech.id/health/db` dari luar. Perubahan yang hanya menyentuh web, dokumen, atau `deploy/` tidak men-deploy API. Web di Vercel tetap deploy sendiri. **Migrasi database tetap manual** (`pnpm --filter @memora/api db:migrate` dari laptop, sebelum push yang menambah kolom): `DATABASE_URL` sengaja tidak disimpan di GitHub.
+
+**Yang dilakukan `deploy/deploy.sh` di server**
+1. Mengunci (satu deploy pada satu waktu) dan menyimpan stdin ke berkas.
+2. Memeriksa isi tar sebelum menyentuh Docker. Hanya nama `memora-api:<tag>` yang boleh ada, dan `:latest` wajib ada. `docker load` memasang semua nama di dalam tar, jadi tanpa ini pemegang kunci bisa menimpa tag image aplikasi lain di server bersama ini. Pemeriksaan gagal tertutup bila tar tidak terbaca.
+3. Memuat image, menyimpan yang lama sebagai `:prev`, menjalankan `docker compose up -d --no-build`, lalu menunggu kontainer **sehat dan memakai image baru** (maksimal 120 detik; restart berulang dihitung gagal).
+4. Bila tidak sehat: log terakhir dicetak (URL database disamarkan), image yang gagal disimpan sebagai `:failed`, `:latest` dipulihkan ke versi sebelumnya, kontainer dijalankan ulang, dan skrip keluar dengan kode 1 sehingga CI merah. Deploy tidak pernah meninggalkan server tanpa versi yang berjalan, selama ada versi sebelumnya.
+
+**Batas keamanan.** Kunci CI di `authorized_keys` hanya bisa menjalankan `deploy.sh` (`restrict,command=...`): tanpa shell, tanpa perintah lain, tanpa menulis ke server. `deploy.sh` sendiri tidak bisa diubah lewat kunci itu, jadi mengubahnya selalu lewat `scp` dari laptopmu. Tetap berlaku: siapa pun yang bisa mendorong ke `main` atau mengubah workflow bisa men-deploy kode apa saja yang berjalan dengan rahasia produksi (`api.env`). Lindungi `main` (wajib PR dan tinjauan) bila tim bertambah.
+
+### Pemasangan (sekali saja, dari laptop)
+
+1. Buat kunci khusus deploy, tanpa passphrase karena dipakai mesin:
+
+```bash
+ssh-keygen -t ed25519 -N "" -C "memora-ci" -f ~/.ssh/memora-ci
+```
+
+2. Salin skrip ke server dan beri izin eksekusi:
+
+```bash
+scp ~/Documents/projects/lensaflow/platform/deploy/deploy.sh tencent-vps-1:~/memora/deploy.sh && ssh tencent-vps-1 'chmod 755 ~/memora/deploy.sh'
+```
+
+3. Pasang kunci terbatas di server (`ubuntu` adalah pengguna server; sesuaikan jalurnya bila beda):
+
+```bash
+{ echo; echo "restrict,command=\"/home/ubuntu/memora/deploy.sh\" $(cat ~/.ssh/memora-ci.pub)"; } | ssh tencent-vps-1 'cat >> ~/.ssh/authorized_keys'
+```
+
+4. Ambil kunci host server dan cocokkan sidik jarinya. Dua baris `SHA256:...` harus **sama persis**. Yang kedua dibaca lewat sesi SSH-mu yang sudah tepercaya:
+
+```bash
+ssh-keyscan -t ed25519 43.156.113.247 2>/dev/null > ~/.ssh/memora-ci.known_hosts && ssh-keygen -lf ~/.ssh/memora-ci.known_hosts
+```
+
+```bash
+ssh tencent-vps-1 'ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub'
+```
+
+5. Uji kuncinya. Stdin sengaja kosong dan perintah `id` sengaja dikirim. Hasil yang benar: pesan `GAGAL: stdin kosong` dari `deploy.sh`, **bukan** keluaran `uid=...`. Itu membuktikan kunci terbatas dan perintah dari klien diabaikan:
+
+```bash
+: | ssh -T -i ~/.ssh/memora-ci -o IdentitiesOnly=yes -o UserKnownHostsFile=$HOME/.ssh/memora-ci.known_hosts -o StrictHostKeyChecking=yes ubuntu@43.156.113.247 id
+```
+
+6. Masukkan ke GitHub (nilainya tidak pernah tampil). Perintah `gh secret set` butuh akses admin ke repo; bila ditolak, lakukan lewat Settings > Secrets and variables > Actions:
+
+```bash
+gh secret set DEPLOY_SSH_KEY --repo bktech-sh/lensflow < ~/.ssh/memora-ci
+```
+
+```bash
+gh secret set DEPLOY_KNOWN_HOSTS --repo bktech-sh/lensflow < ~/.ssh/memora-ci.known_hosts
+```
+
+```bash
+gh variable set DEPLOY_HOST --repo bktech-sh/lensflow --body 43.156.113.247 && gh variable set DEPLOY_USER --repo bktech-sh/lensflow --body ubuntu
+```
+
+7. Setelah terunggah, hapus kunci privat dari laptop. Kunci bisa dibuat ulang kapan saja (ulangi langkah 1 sampai 6, dan hapus baris lama dari `authorized_keys`):
+
+```bash
+rm ~/.ssh/memora-ci
+```
+
+### Deploy ulang manual dan rollback
+
+- **Deploy ulang tanpa perubahan kode:** tab Actions > CI > Run workflow (hanya di `main`).
+- **Rollback otomatis** terjadi bila image baru tidak sehat. Untuk kembali ke versi sebelumnya secara manual setelah deploy yang tampak sehat tapi salah: `TAG=prev docker compose up -d --no-build` di `~/memora`. Tag `:prev` menyimpan satu versi ke belakang. Cara paling bersih: revert commit-nya di `main`, lalu biarkan CI men-deploy-nya.
+- **Mengubah `deploy.sh` atau `docker-compose.yml`:** salin lewat `scp` seperti langkah 2. CI tidak menyentuh keduanya.
+- **Mencabut akses CI:** hapus baris `memora-ci` dari `~/.ssh/authorized_keys` di server, dan hapus secret di GitHub.
+
 ## Operasional
 
 - **Log:** `docker compose logs -f --tail 100` di `~/memora`. Log akses nginx (JSON) di `docker logs --tail 50 edge-nginx-1`.
-- **Update:** ulangi langkah 2, lalu `docker compose up -d --no-build`. Bila ada migrasi baru, jalankan dulu dari laptop: `pnpm --filter @memora/api db:migrate`.
-- **Rollback:** simpan tag lama (`docker tag memora-api:latest memora-api:prev` sebelum memuat yang baru), lalu `TAG=prev docker compose up -d --no-build`.
+- **Update:** `git push` ke `main` (CI men-deploy API, bagian 9). Bila ada migrasi baru, jalankan dulu dari laptop: `pnpm --filter @memora/api db:migrate`. Cara manual: langkah 2 lalu `docker compose up -d --no-build`.
+- **Rollback:** otomatis bila deploy gagal sehat (bagian 9). Manual: `TAG=prev docker compose up -d --no-build`. Pada deploy manual, simpan tag lama dulu dengan `docker tag memora-api:latest memora-api:prev` sebelum memuat yang baru.
 - **Akun baru, dua jalan** (keduanya dari laptop, terhubung ke database yang sama):
   - Admin membuat langsung: `pnpm --filter @memora/api user:create ...`.
   - Fotografer mendaftar sendiri di `/register` dengan kode undangan. Buat kodenya: `pnpm --filter @memora/api invite create --uses 1 --days 14 --note "untuk Budi"`. Kode tampil sekali saja. `invite list` melihat status dan sisa pakai, `invite revoke <id>` mencabut.

@@ -1,0 +1,120 @@
+# CI untuk semua paket, dan deploy API ke server saat push ke main yang menyentuh API.
+# Web tidak ada di sini: Vercel membangun dan men-deploy-nya sendiri dari push yang sama.
+#
+# Rahasia dan variabel yang dibutuhkan job deploy (Settings > Secrets and variables > Actions):
+#   secret   DEPLOY_SSH_KEY       kunci privat khusus deploy (terbatas: di server hanya bisa menjalankan deploy.sh)
+#   secret   DEPLOY_KNOWN_HOSTS   baris known_hosts server (hasil ssh-keyscan yang sidik jarinya sudah kamu cocokkan)
+#   variable DEPLOY_HOST          alamat server
+#   variable DEPLOY_USER          pengguna SSH di server
+#   variable DEPLOY_HEALTH_URL    (opsional) bawaan https://api.memora.bktech.id/health/db
+# Panduan lengkap: deploy/DEPLOY.md bagian "CI/CD".
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch: # deploy ulang manual dari tab Actions (hanya berjalan di main)
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Pasang pnpm (versi sama dengan Dockerfile dan packageManager)
+        run: npm install -g pnpm@10.1.0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+
+  deploy-api:
+    needs: test
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    concurrency:
+      group: deploy-api
+      cancel-in-progress: false # dua deploy tidak boleh saling memotong
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Apakah image API berubah?
+        id: changes
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          deploy=true
+          if [ "$GITHUB_EVENT_NAME" = push ] && [[ "${BEFORE:-}" =~ ^[0-9a-f]{40}$ ]] && [[ ! "$BEFORE" =~ ^0+$ ]] && git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+            if git diff --name-only "$BEFORE" "$GITHUB_SHA" | grep -qE '^(apps/api/|packages/shared/|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|package\.json$|\.dockerignore$)'; then
+              deploy=true
+            else
+              deploy=false
+            fi
+          fi
+          echo "api=$deploy" >> "$GITHUB_OUTPUT"
+          echo "Deploy API: $deploy"
+
+      - name: Bangun image (linux/amd64)
+        if: steps.changes.outputs.api == 'true'
+        run: |
+          docker build --platform linux/amd64 -t memora-api:latest -f apps/api/Dockerfile .
+          docker run --rm --entrypoint node memora-api:latest -e "require('@node-rs/argon2'); console.log('modul native termuat')"
+
+      - name: Kirim ke server dan jalankan deploy.sh
+        if: steps.changes.outputs.api == 'true'
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ vars.DEPLOY_USER }}
+        run: |
+          set -euo pipefail
+          for v in DEPLOY_SSH_KEY DEPLOY_KNOWN_HOSTS DEPLOY_HOST DEPLOY_USER; do
+            [ -n "${!v}" ] || { echo "::error::$v belum diisi (lihat deploy/DEPLOY.md bagian CI/CD)"; exit 1; }
+          done
+          umask 077
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$HOME/.ssh/deploy_key"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          # Server memeriksa nama image di dalam tar; kunci hanya bisa menjalankan deploy.sh.
+          docker save memora-api:latest | gzip | ssh -T \
+            -i "$HOME/.ssh/deploy_key" -o IdentitiesOnly=yes \
+            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" -o StrictHostKeyChecking=yes \
+            -o BatchMode=yes -o ConnectTimeout=20 \
+            "$DEPLOY_USER@$DEPLOY_HOST"
+
+      - name: Cek dari luar (TLS, nginx, API, database)
+        if: steps.changes.outputs.api == 'true'
+        env:
+          URL: ${{ vars.DEPLOY_HEALTH_URL || 'https://api.memora.bktech.id/health/db' }}
+        run: |
+          for i in $(seq 1 10); do
+            code=$(curl -s -o /dev/null -m 15 -w '%{http_code}' "$URL" || true)
+            echo "percobaan $i: HTTP $code"
+            [ "$code" = 200 ] && exit 0
+            sleep 6
+          done
+          echo "::error::$URL tidak menjawab 200 setelah deploy"
+          exit 1
+
+      - name: Hapus kunci dari runner
+        if: always()
+        run: rm -f "$HOME/.ssh/deploy_key" "$HOME/.ssh/known_hosts"
