@@ -1,0 +1,17 @@
+# Rahasia dan konfigurasi lokal. Hanya berkas contoh (.env.example) yang boleh masuk repo.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Data runtime (galeri lokal, dump) dan hasil build
+data
+dist
+coverage
+*.tsbuildinfo
+
+node_modules
+.vite
+*.log
+.DS_Store

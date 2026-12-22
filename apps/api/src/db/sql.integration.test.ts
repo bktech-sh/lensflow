@@ -1,0 +1,463 @@
+// Menjalankan migrasi asli dan store Drizzle asli di atas Postgres sungguhan (PGlite, berjalan di proses tes).
+// Ini yang membuktikan SQL-nya benar: filter studio_id, hitungan, transaksi rotasi token, dan RLS.
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { PGlite } from '@electric-sql/pglite'
+import { drizzle } from 'drizzle-orm/pglite'
+import { migrate } from 'drizzle-orm/pglite/migrator'
+import { sql } from 'drizzle-orm'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { authSession, galleryCreated } from '@lensaflow/shared'
+import { createApp } from '../app.js'
+import { createDrizzleAuthStore } from '../auth/drizzle-store.js'
+import { hashPassword } from '../auth/password.js'
+import { createRateLimiter } from '../auth/rate-limit.js'
+import { secretKey } from '../auth/tokens.js'
+import { createDriveClient } from '../galleries/drive.js'
+import { createDrizzleGalleryStore } from '../galleries/drizzle-store.js'
+import { createGalleryProcessor } from '../galleries/processor.js'
+import { createDrizzleNotificationStore } from '../notifications/drizzle-store.js'
+import { createNotifier } from '../notifications/notifier.js'
+import { memoryStorage } from '../storage/index.js'
+import type { Db } from './client.js'
+import * as schema from './schema.js'
+
+const here = path.dirname(fileURLToPath(import.meta.url))
+const PASSWORD = 'kata-sandi-benar-123'
+
+let pg: PGlite
+let db: Db
+let studioA: string, studioB: string, userA: string, userB: string
+
+beforeAll(async () => {
+  pg = new PGlite()
+  const pdb = drizzle(pg, { schema })
+  await migrate(pdb, { migrationsFolder: path.resolve(here, '../../drizzle') })
+  db = pdb as unknown as Db
+  const hash = await hashPassword(PASSWORD)
+  const [a, b] = await db.insert(schema.studios).values([{ slug: 'a', name: 'Studio A' }, { slug: 'b', name: 'Studio B' }]).returning()
+  studioA = a!.id
+  studioB = b!.id
+  const [ua, ub] = await db
+    .insert(schema.users)
+    .values([
+      { studioId: studioA, email: 'a@studio.test', name: 'A', passwordHash: hash },
+      { studioId: studioB, email: 'b@studio.test', name: 'B', passwordHash: hash },
+    ])
+    .returning()
+  userA = ua!.id
+  userB = ub!.id
+}, 60_000)
+afterAll(() => pg.close())
+
+describe('migrasi', () => {
+  it('semua tabel memakai RLS tanpa policy (Data API Supabase menolak semua akses)', async () => {
+    const rows = (await db.execute(sql`select c.relname, c.relrowsecurity from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r'`)) as unknown as { rows: Array<{ relname: string; relrowsecurity: boolean }> }
+    const tables = rows.rows.filter((r) => !r.relname.startsWith('__'))
+    expect(tables.map((t) => t.relname).sort()).toEqual(['galleries', 'notifications', 'photos', 'refresh_tokens', 'selections', 'studios', 'users'])
+    for (const t of tables) expect(t.relrowsecurity, t.relname).toBe(true)
+    const policies = (await db.execute(sql`select count(*)::int as n from pg_policies`)) as unknown as { rows: Array<{ n: number }> }
+    expect(policies.rows[0]!.n).toBe(0)
+  })
+})
+
+describe('AuthStore (SQL asli)', () => {
+  it('userByEmail menggabungkan nama studio; email beda huruf tidak cocok (aplikasi yang menormalkan)', async () => {
+    const s = createDrizzleAuthStore(db)
+    expect(await s.userByEmail('a@studio.test')).toMatchObject({ id: userA, studioId: studioA, studioName: 'Studio A' })
+    expect(await s.userByEmail('tidak@ada.test')).toBeNull()
+  })
+
+  it('linkGoogleSub hanya berhasil sekali per akun, dan sub yang sama tidak bisa dipakai dua akun', async () => {
+    const s = createDrizzleAuthStore(db)
+    expect(await s.linkGoogleSub(userA, 'sub-1')).toBe(true)
+    expect(await s.linkGoogleSub(userA, 'sub-2')).toBe(false)
+    expect((await s.userByGoogleSub('sub-1'))?.id).toBe(userA)
+    await expect(s.linkGoogleSub(userB, 'sub-1')).rejects.toThrow() // indeks unik users_google_sub_uq
+  })
+
+  it('rotateRefresh atomik: hanya satu dari dua rotasi bersamaan yang menang', async () => {
+    const s = createDrizzleAuthStore(db)
+    const family = crypto.randomUUID()
+    const exp = new Date(Date.now() + 3600_000)
+    await s.createRefresh({ userId: userA, tokenHash: 'h-old', familyId: family, expiresAt: exp })
+    const old = (await s.refreshByHash('h-old'))!
+    const [r1, r2] = await Promise.all([
+      s.rotateRefresh(old.id, { userId: userA, tokenHash: 'h-new-1', familyId: family, expiresAt: exp }, new Date()),
+      s.rotateRefresh(old.id, { userId: userA, tokenHash: 'h-new-2', familyId: family, expiresAt: exp }, new Date()),
+    ])
+    expect([r1, r2].filter(Boolean)).toHaveLength(1)
+    // pemenang punya token baru; yang kalah tidak meninggalkan token yatim
+    const created = [await s.refreshByHash('h-new-1'), await s.refreshByHash('h-new-2')].filter(Boolean)
+    expect(created).toHaveLength(1)
+    await s.revokeFamily(family, new Date())
+    expect((await s.refreshByHash('h-new-1'))?.revokedAt ?? (await s.refreshByHash('h-new-2'))?.revokedAt).toBeTruthy()
+  })
+})
+
+describe('GalleryStore (SQL asli)', () => {
+  it('menghitung foto dan pilihan per galeri, dan terkunci per studio', async () => {
+    const s = createDrizzleGalleryStore(db)
+    const g1 = await s.insertGallery(studioA, { title: 'G1', maxSelect: 5, clientToken: 'a'.repeat(32) }, ['d0', 'd1', 'd2'])
+    const g2 = await s.insertGallery(studioB, { title: 'Milik B', maxSelect: null, clientToken: 'b'.repeat(32) }, ['x0'])
+
+    const photos = await s.photosWithStatus(g1.id, 'processing')
+    expect(photos.map((p) => p.position)).toEqual([0, 1, 2])
+    await s.updatePhoto(photos[0]!.id, { status: 'ready', originalName: 'IMG_1.jpg', width: 10, height: 20, objectKeyFull: 'k', objectKeyThumb: 'kt' })
+    await s.updatePhoto(photos[1]!.id, { status: 'failed', error: 'gagal' })
+    await db.insert(schema.selections).values([{ galleryId: g1.id, photoId: photos[0]!.id }, { galleryId: g1.id, photoId: photos[2]!.id }])
+
+    const listA = await s.listForStudio(studioA)
+    expect(listA).toHaveLength(1)
+    expect(listA[0]).toMatchObject({ id: g1.id, total: 3, ready: 1, failed: 1 })
+    expect(listA[0]!.selectedPositions.sort()).toEqual([0, 2])
+
+    expect((await s.listForStudio(studioB)).map((g) => g.id)).toEqual([g2.id])
+
+    // isolasi: studio B tidak bisa mengambil galeri A, bahkan dengan ID yang benar
+    expect(await s.getForStudio(studioB, g1.id)).toBeNull()
+    const full = await s.getForStudio(studioA, g1.id)
+    expect(full?.photos.map((p) => [p.position, p.status, p.originalName])).toEqual([[0, 'ready', 'IMG_1.jpg'], [1, 'failed', null], [2, 'processing', null]])
+    expect(full?.selectedPositions.sort()).toEqual([0, 2])
+  })
+
+  it('requeueFailedPhotos dan failInterrupted', async () => {
+    const s = createDrizzleGalleryStore(db)
+    const g = await s.insertGallery(studioA, { title: 'G3', maxSelect: null, clientToken: 'c'.repeat(32) }, ['p0', 'p1'])
+    const [p0, p1] = await s.photosWithStatus(g.id, 'processing')
+    await s.updatePhoto(p0!.id, { status: 'failed', error: 'x' })
+    expect(await s.requeueFailedPhotos(g.id)).toBe(1)
+    expect((await s.photosWithStatus(g.id, 'processing')).map((p) => p.id).sort()).toEqual([p0!.id, p1!.id].sort())
+
+    const res = await s.failInterrupted()
+    expect(res.photos).toBeGreaterThanOrEqual(2)
+    expect((await s.getForStudio(studioA, g.id))?.gallery).toMatchObject({ status: 'failed' })
+    expect(await s.photosWithStatus(g.id, 'processing')).toEqual([])
+  })
+
+  it('token klien harus unik', async () => {
+    const s = createDrizzleGalleryStore(db)
+    await expect(s.insertGallery(studioB, { title: 'dup', maxSelect: null, clientToken: 'a'.repeat(32) }, ['z'])).rejects.toThrow()
+    // transaksi dibatalkan: tidak ada galeri atau foto yatim
+    expect((await s.listForStudio(studioB)).some((g) => g.title === 'dup')).toBe(false)
+  })
+})
+
+describe('Pilihan klien (SQL asli)', () => {
+  it('getByClientToken memuat studio, foto, dan pilihan; token asing null', async () => {
+    const s = createDrizzleGalleryStore(db)
+    const g = await s.insertGallery(studioA, { title: 'Klien', maxSelect: 2, clientToken: 'k'.repeat(32) }, ['a', 'b', 'c'])
+    const ps = await s.photosWithStatus(g.id, 'processing')
+    await s.updatePhoto(ps[0]!.id, { status: 'ready', width: 4, height: 3 })
+    await s.updatePhoto(ps[1]!.id, { status: 'ready' })
+    await s.updatePhoto(ps[2]!.id, { status: 'failed', error: 'x' })
+    const found = await s.getByClientToken('k'.repeat(32))
+    expect(found?.studioName).toBe('Studio A')
+    expect(found?.gallery.id).toBe(g.id)
+    expect(found?.photos.map((p) => p.status)).toEqual(['ready', 'ready', 'failed'])
+    expect(await s.getByClientToken('t'.repeat(32))).toBeNull()
+  })
+
+  it('replaceSelection mengganti seluruh pilihan, hanya foto siap milik galeri itu, dan atomik', async () => {
+    const s = createDrizzleGalleryStore(db)
+    const g = (await s.getByClientToken('k'.repeat(32)))!.gallery
+    const other = await s.insertGallery(studioA, { title: 'Lain', maxSelect: null, clientToken: 'o'.repeat(32) }, ['z'])
+    const otherPhoto = (await s.photosWithStatus(other.id, 'processing'))[0]!
+    await s.updatePhoto(otherPhoto.id, { status: 'ready' })
+
+    expect(await s.replaceSelection(g.id, [1, 0, 2, 99], new Date())).toEqual([0, 1]) // 2 gagal, 99 tidak ada
+    expect((await s.getByClientToken('k'.repeat(32)))!.selectedPositions.sort()).toEqual([0, 1])
+    expect(await s.replaceSelection(g.id, [1], new Date())).toEqual([1])
+    expect((await s.getByClientToken('k'.repeat(32)))!.selectedPositions).toEqual([1])
+    // galeri lain tidak tersentuh
+    expect((await s.getByClientToken('o'.repeat(32)))!.selectedPositions).toEqual([])
+    expect(await s.replaceSelection(g.id, [], new Date())).toEqual([])
+    expect((await s.getByClientToken('k'.repeat(32)))!.selectedPositions).toEqual([])
+  })
+
+  it('submitSelection mencatat waktu dan posisi yang dikirim', async () => {
+    const s = createDrizzleGalleryStore(db)
+    const g = (await s.getByClientToken('k'.repeat(32)))!.gallery
+    await s.replaceSelection(g.id, [0, 1], new Date())
+    const at = new Date('2026-12-22T03:00:00Z')
+    expect(await s.submitSelection(g.id, at)).toEqual([0, 1])
+    const after = (await s.getByClientToken('k'.repeat(32)))!.gallery
+    expect(after.submittedAt?.toISOString()).toBe(at.toISOString())
+    expect(after.submittedPositions).toEqual([0, 1])
+  })
+})
+
+describe('Tutup akses (SQL asli)', () => {
+  it('accessClosedAt tersimpan dan terbaca lewat token, lalu bisa dikosongkan lagi', async () => {
+    const s = createDrizzleGalleryStore(db)
+    const g = await s.insertGallery(studioA, { title: 'Tutup', maxSelect: null, clientToken: 'w'.repeat(32) }, ['a'])
+    // Galeri 'processing' dihitung ke batas per studio di alur HTTP di bawah; tandai selesai supaya tidak ikut terhitung.
+    await s.updateGallery(g.id, { status: 'ready' })
+    expect((await s.getByClientToken('w'.repeat(32)))!.gallery.accessClosedAt).toBeNull()
+    const at = new Date('2026-12-22T04:00:00Z')
+    await s.updateGallery(g.id, { accessClosedAt: at })
+    expect((await s.getByClientToken('w'.repeat(32)))!.gallery.accessClosedAt?.toISOString()).toBe(at.toISOString())
+    expect((await s.listForStudio(studioA)).find((x) => x.id === g.id)?.accessClosedAt?.toISOString()).toBe(at.toISOString())
+    await s.updateGallery(g.id, { accessClosedAt: null })
+    expect((await s.getByClientToken('w'.repeat(32)))!.gallery.accessClosedAt).toBeNull()
+  })
+})
+
+describe('Pengaturan akun (SQL asli)', () => {
+  // Studio dan pengguna khusus tes ini, supaya tes lain (yang login sebagai A dan B) tidak ikut berubah.
+  const mk = async (slug: string) => {
+    const [st] = await db.insert(schema.studios).values({ slug, name: `Studio ${slug}` }).returning()
+    const [u] = await db.insert(schema.users).values({ studioId: st!.id, email: `${slug}@studio.test`, name: slug, passwordHash: 'hash-lama' }).returning()
+    return { studio: st!.id, user: u!.id }
+  }
+  const nameOf = async (table: 'users' | 'studios', id: string) => (await pg.query<{ name: string }>(`select name from ${table} where id = $1`, [id])).rows[0]!.name
+
+  it('updateProfile mengubah nama pengguna dan studionya sendiri saja', async () => {
+    const s = createDrizzleAuthStore(db)
+    const c = await mk('pc')
+    const d = await mk('pd')
+    expect(await s.updateProfile(c.user, { name: 'Ari Baru', studioName: 'Studio C Baru' })).toBe(true)
+    expect(await nameOf('users', c.user)).toBe('Ari Baru')
+    expect(await nameOf('studios', c.studio)).toBe('Studio C Baru')
+    expect(await nameOf('users', d.user)).toBe('pd') // studio dan pengguna lain utuh
+    expect(await nameOf('studios', d.studio)).toBe('Studio pd')
+    expect((await s.userById(c.user))!.studioName).toBe('Studio C Baru')
+    expect(await s.updateProfile('99999999-9999-4999-8999-999999999999', { name: 'x', studioName: 'y' })).toBe(false)
+  })
+
+  it('nama studio baru langsung terlihat di data halaman klien (join ke tabel studios)', async () => {
+    const auth = createDrizzleAuthStore(db)
+    const galleries = createDrizzleGalleryStore(db)
+    const c = await mk('pg')
+    const g = await galleries.insertGallery(c.studio, { title: 'G', maxSelect: null, clientToken: 'p'.repeat(32) }, ['a'])
+    await galleries.updateGallery(g.id, { status: 'ready' })
+    expect((await galleries.getByClientToken('p'.repeat(32)))!.studioName).toBe('Studio pg')
+    await auth.updateProfile(c.user, { name: 'x', studioName: 'Nama Baru' })
+    expect((await galleries.getByClientToken('p'.repeat(32)))!.studioName).toBe('Nama Baru')
+  })
+
+  it('changePassword mengganti hash dan mencabut semua refresh token pengguna itu saja', async () => {
+    const s = createDrizzleAuthStore(db)
+    const c = await mk('pe')
+    const d = await mk('pf')
+    const exp = new Date(Date.now() + 3_600_000)
+    const fam = (n: number) => `0000000${n}-0000-4000-8000-000000000000`
+    await s.createRefresh({ userId: c.user, tokenHash: 'ha1', familyId: fam(1), expiresAt: exp })
+    await s.createRefresh({ userId: c.user, tokenHash: 'ha2', familyId: fam(2), expiresAt: exp })
+    await s.createRefresh({ userId: d.user, tokenHash: 'hb1', familyId: fam(3), expiresAt: exp })
+    expect(await s.changePassword(c.user, 'hash-baru', new Date())).toBe(true)
+    expect((await s.userById(c.user))!.passwordHash).toBe('hash-baru')
+    expect((await s.refreshByHash('ha1'))!.revokedAt).not.toBeNull()
+    expect((await s.refreshByHash('ha2'))!.revokedAt).not.toBeNull()
+    expect((await s.refreshByHash('hb1'))!.revokedAt).toBeNull() // pengguna lain utuh
+    expect((await s.userById(d.user))!.passwordHash).toBe('hash-lama')
+    expect(await s.changePassword('99999999-9999-4999-8999-999999999999', 'x', new Date())).toBe(false)
+  })
+})
+
+describe('Notifikasi (SQL asli)', () => {
+  // claimDue memang global (pekerja mengambil dari studio mana pun), jadi tiap tes mulai dari antrean kosong.
+  beforeEach(async () => {
+    await pg.exec('delete from notifications')
+  })
+  const mkStudio = async (slug: string) => {
+    const [st] = await db.insert(schema.studios).values({ slug, name: `Studio ${slug}` }).returning()
+    return st!.id
+  }
+  const T0 = new Date('2026-12-22T00:00:00Z')
+  const at = (ms: number) => new Date(T0.getTime() + ms)
+  const statusOf = async (id: string) => (await pg.query<{ status: string; attempts: number; last_error: string | null }>('select status, attempts, last_error from notifications where id = $1', [id])).rows[0]!
+
+  it('enqueue: hanya satu pesan terbuka per dedupe_key (indeks unik parsial), dan boleh lagi setelah selesai', async () => {
+    const s = createDrizzleNotificationStore(db)
+    const studio = await mkStudio('n1')
+    const n = (key: string) => ({ studioId: studio, kind: 'selection_submitted' as const, dedupeKey: key, payload: { galleryId: 'g' }, runAt: T0 })
+    expect(await s.enqueue(n('k1'))).toBe(true)
+    expect(await s.enqueue(n('k1'))).toBe(false) // digabung
+    expect(await s.enqueue(n('k2'))).toBe(true) // kunci lain tidak terpengaruh
+    const [first] = await s.claimDue(T0, 10, 60_000) // jadi sending: masih terbuka
+    expect(await s.enqueue(n(first!.dedupeKey))).toBe(false)
+    await s.markSent(first!.id, T0)
+    expect(await s.enqueue(n(first!.dedupeKey))).toBe(true) // yang lama selesai: pesan baru boleh
+    const [other] = (await s.claimDue(T0, 10, 60_000)).filter((r) => r.dedupeKey !== first!.dedupeKey || r.id !== first!.id)
+    await s.markFailed(other!.id, 'x')
+    expect(await s.enqueue(n(other!.dedupeKey))).toBe(true) // failed juga bukan "terbuka"
+  })
+
+  it('claimDue: hanya yang jatuh tempo, urut, dibatasi, menyewa, dan menaikkan percobaan', async () => {
+    const s = createDrizzleNotificationStore(db)
+    const studio = await mkStudio('n2')
+    const mk = (key: string, runAt: Date) => s.enqueue({ studioId: studio, kind: 'selection_submitted', dedupeKey: key, payload: { galleryId: 'g' }, runAt })
+    await mk('c-late', at(10 * 60_000))
+    await mk('c-b', at(2000))
+    await mk('c-a', at(1000))
+    await mk('c-c', at(3000))
+    const mine = (rows: Array<{ dedupeKey: string }>) => rows.map((r) => r.dedupeKey).filter((k) => k.startsWith('c-'))
+
+    const first = await s.claimDue(at(5000), 2, 60_000)
+    expect(mine(first)).toEqual(['c-a', 'c-b']) // urut waktu, dibatasi limit
+    expect(first.every((r) => r.status === 'sending' && r.attempts === 1)).toBe(true)
+    expect(first[0]!.nextAttemptAt.getTime()).toBe(at(5000 + 60_000).getTime()) // sewa
+    expect(mine(await s.claimDue(at(5000), 10, 60_000))).toEqual(['c-c']) // sisanya; 'c-late' belum jatuh tempo, a dan b masih disewa
+    expect(mine(await s.claimDue(at(5000), 10, 60_000))).toEqual([])
+
+    const again = await s.claimDue(at(5000 + 61_000), 10, 60_000) // sewa habis: diambil lagi, percobaan naik
+    expect(mine(again).sort()).toEqual(['c-a', 'c-b', 'c-c'])
+    expect(again.filter((r) => r.dedupeKey.startsWith('c-')).every((r) => r.attempts === 2)).toBe(true)
+  })
+
+  it('markRetry mengembalikan ke pending dengan waktu baru; markSkipped dan markFailed menyimpan alasan', async () => {
+    const s = createDrizzleNotificationStore(db)
+    const studio = await mkStudio('n3')
+    for (const k of ['m1', 'm2', 'm3']) await s.enqueue({ studioId: studio, kind: 'selection_submitted', dedupeKey: k, payload: { galleryId: 'g' }, runAt: T0 })
+    const rows = (await s.claimDue(T0, 50, 60_000)).filter((r) => ['m1', 'm2', 'm3'].includes(r.dedupeKey))
+    const by = Object.fromEntries(rows.map((r) => [r.dedupeKey, r.id]))
+    await s.markRetry(by.m1!, at(30_000), 'sementara')
+    await s.markSkipped(by.m2!, 'galeri sudah dihapus')
+    await s.markFailed(by.m3!, 'ditolak')
+    expect(await statusOf(by.m1!)).toMatchObject({ status: 'pending', last_error: 'sementara' })
+    expect(await statusOf(by.m2!)).toMatchObject({ status: 'skipped', last_error: 'galeri sudah dihapus' })
+    expect(await statusOf(by.m3!)).toMatchObject({ status: 'failed', last_error: 'ditolak' })
+    expect((await s.claimDue(at(29_000), 50, 60_000)).some((r) => r.id === by.m1)).toBe(false)
+    expect((await s.claimDue(at(30_000), 50, 60_000)).some((r) => r.id === by.m1)).toBe(true)
+  })
+
+  it('lastSentAt mengembalikan waktu kirim terbaru per dedupe_key', async () => {
+    const s = createDrizzleNotificationStore(db)
+    const studio = await mkStudio('n4')
+    expect(await s.lastSentAt('l-1')).toBeNull()
+    for (const [i, t] of [1000, 5000, 3000].entries()) {
+      await s.enqueue({ studioId: studio, kind: 'selection_submitted', dedupeKey: 'l-1', payload: { galleryId: 'g' }, runAt: at(0) })
+      const [r] = (await s.claimDue(at(0), 10, 60_000)).filter((x) => x.dedupeKey === 'l-1')
+      await s.markSent(r!.id, at(t))
+      void i
+    }
+    expect((await s.lastSentAt('l-1'))!.getTime()).toBe(at(5000).getTime())
+    expect(await s.lastSentAt('l-lain')).toBeNull()
+  })
+
+  it('email notifikasi disimpan per studio; null mematikan; studio lain utuh', async () => {
+    const s = createDrizzleNotificationStore(db)
+    const a = await mkStudio('n5a')
+    const b = await mkStudio('n5b')
+    expect(await s.getNotifyEmail(a)).toBeNull()
+    await s.setNotifyEmail(a, 'a@x.test')
+    await s.setNotifyEmail(b, 'b@x.test')
+    await s.setNotifyEmail(a, 'a2@x.test')
+    expect(await s.getNotifyEmail(a)).toBe('a2@x.test')
+    expect(await s.getNotifyEmail(b)).toBe('b@x.test')
+    await s.setNotifyEmail(a, null)
+    expect(await s.getNotifyEmail(a)).toBeNull()
+    expect(await s.getNotifyEmail(b)).toBe('b@x.test')
+    expect(await s.getNotifyEmail('99999999-9999-4999-8999-999999999999')).toBeNull()
+  })
+
+  it('alur penuh dengan store asli: klien kirim pilihan, antrean, tick, email terkirim, dan jeda untuk perubahan berikutnya', async () => {
+    const notifs = createDrizzleNotificationStore(db)
+    const galleries = createDrizzleGalleryStore(db)
+    const studio = await mkStudio('n6')
+    await notifs.setNotifyEmail(studio, 'foto@x.test')
+    const g = await galleries.insertGallery(studio, { title: 'Wedding "Uji"', maxSelect: 5, clientToken: 'q'.repeat(32) }, ['a', 'b', 'c'])
+    await galleries.updateGallery(g.id, { status: 'ready' })
+    for (const p of await galleries.photosWithStatus(g.id, 'processing')) await galleries.updatePhoto(p.id, { status: 'ready' })
+    await galleries.replaceSelection(g.id, [0, 2], at(0))
+    await galleries.submitSelection(g.id, at(0))
+
+    const sent: Array<{ to: string; subject: string; text: string }> = []
+    let clock = at(0)
+    const notifier = createNotifier({ store: notifs, sender: { send: async (e) => void sent.push(e) }, galleries, appUrl: 'https://app.test', now: () => clock, log: () => {} })
+    await notifier.selectionSubmitted({ studioId: studio, galleryId: g.id })
+    await notifier.selectionSubmitted({ studioId: studio, galleryId: g.id }) // digabung
+    expect((await pg.query('select count(*)::int as n from notifications where dedupe_key = $1', [`selection:${g.id}`])).rows[0]).toEqual({ n: 1 })
+
+    expect(await notifier.tick()).toBe(0)
+    clock = at(2 * 60_000)
+    expect(await notifier.tick()).toBe(1)
+    expect(sent).toHaveLength(1)
+    expect(sent[0]).toMatchObject({ to: 'foto@x.test', subject: 'Klien memilih 2 foto: Wedding "Uji"' })
+    expect(sent[0]!.text).toContain(`https://app.test/galleries/${g.id}`)
+    expect(sent[0]!.text).toContain('2 foto dipilih dari batas 5')
+
+    await galleries.replaceSelection(g.id, [0, 1, 2], clock)
+    await galleries.submitSelection(g.id, clock)
+    await notifier.selectionSubmitted({ studioId: studio, galleryId: g.id })
+    const next = (await pg.query<{ next_attempt_at: Date }>(`select next_attempt_at from notifications where dedupe_key = $1 and status = 'pending'`, [`selection:${g.id}`])).rows[0]!
+    expect(new Date(next.next_attempt_at).getTime()).toBe(clock.getTime() + 15 * 60_000) // jeda sejak email terakhir
+
+    // galeri dihapus sebelum terkirim: dilewati
+    await galleries.deleteGallery(studio, g.id)
+    clock = at(2 * 60_000 + 15 * 60_000)
+    expect(await notifier.tick()).toBe(1)
+    expect(sent).toHaveLength(1)
+    expect((await pg.query<{ status: string }>(`select status from notifications where dedupe_key = $1 order by created_at desc limit 1`, [`selection:${g.id}`])).rows[0]!.status).toBe('skipped')
+  })
+})
+
+describe('Hapus galeri (SQL asli)', () => {
+  const count = async (table: 'galleries' | 'photos' | 'selections') =>
+    Number((await pg.query<{ n: string }>(`select count(*)::text as n from ${table}`)).rows[0]!.n)
+
+  it('menghapus galeri beserta foto dan pilihannya (cascade), hanya milik studio yang meminta', async () => {
+    const s = createDrizzleGalleryStore(db)
+    const g = await s.insertGallery(studioA, { title: 'Hapus', maxSelect: null, clientToken: 'd'.repeat(32) }, ['a', 'b'])
+    await s.updateGallery(g.id, { status: 'ready' })
+    for (const p of await s.photosWithStatus(g.id, 'processing')) await s.updatePhoto(p.id, { status: 'ready' })
+    await s.replaceSelection(g.id, [0, 1], new Date())
+    const other = await s.insertGallery(studioA, { title: 'Aman', maxSelect: null, clientToken: 'e'.repeat(32) }, ['z'])
+    await s.updateGallery(other.id, { status: 'ready' })
+
+    const before = { g: await count('galleries'), p: await count('photos'), s: await count('selections') }
+
+    // studio lain: tidak terhapus
+    expect(await s.deleteGallery(studioB, g.id)).toBe(false)
+    expect(await count('galleries')).toBe(before.g)
+
+    expect(await s.deleteGallery(studioA, g.id)).toBe(true)
+    expect(await count('galleries')).toBe(before.g - 1)
+    expect(await count('photos')).toBe(before.p - 2)
+    expect(await count('selections')).toBe(before.s - 2)
+    expect(await s.getByClientToken('d'.repeat(32))).toBeNull()
+    expect(await s.getByClientToken('e'.repeat(32))).not.toBeNull() // galeri lain utuh
+    expect(await s.deleteGallery(studioA, g.id)).toBe(false) // sudah hilang
+  })
+})
+
+describe('alur penuh lewat HTTP dengan SQL asli', () => {
+  it('login, buat galeri, proses, lihat detail; studio lain tidak melihatnya', async () => {
+    const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
+    const TOKEN = 'ya29.token-uji-google-yang-cukup-panjang'
+    const fetchFn = (async (input: string | URL | Request) => {
+      const u = new URL(String(input))
+      if (u.hostname === 'www.googleapis.com') return Response.json({ id: 'f', name: 'IMG_9.jpg', mimeType: 'image/jpeg', thumbnailLink: 'https://lh3.googleusercontent.com/abc=s220' })
+      return new Response(PNG, { headers: { 'content-type': 'image/png' } })
+    }) as typeof fetch
+    const storage = memoryStorage()
+    const store = createDrizzleGalleryStore(db)
+    const processor = createGalleryProcessor({ store, storage, drive: createDriveClient({ fetchFn }), log: () => undefined })
+    const origins = ['http://localhost:5391']
+    const app = createApp({
+      pingDb: async () => true,
+      webOrigins: origins,
+      galleries: { store, processor, storage, log: () => {} },
+      notifications: { store: createDrizzleNotificationStore(db), emailAvailable: false },
+      client: { store, storage, limiter: createRateLimiter(), clientIp: () => '203.0.113.9' },
+      auth: { store: createDrizzleAuthStore(db), google: null, jwtKey: secretKey('rahasia-uji-yang-panjang-sekali-0123456789'), cookieSecure: false, webOrigins: origins, limiter: createRateLimiter(), clientIp: () => '203.0.113.9' },
+    })
+    const loginAs = async (email: string) => {
+      const res = await app.request('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: PASSWORD }) })
+      expect(res.status).toBe(200)
+      return authSession.parse(await res.json()).accessToken
+    }
+    const [A, B] = [await loginAs('a@studio.test'), await loginAs('b@studio.test')]
+    const call = (t: string, method: string, p: string, body?: unknown) =>
+      app.request(p, { method, headers: { Authorization: `Bearer ${t}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) })
+
+    const created = galleryCreated.parse(await (await call(A, 'POST', '/api/galleries', { title: 'Lewat HTTP', driveFileIds: ['f', 'g'], driveAccessToken: TOKEN })).json())
+    await processor.idle()
+    const detail = (await (await call(A, 'GET', `/api/galleries/${created.id}`)).json()) as { status: string; progress: { ready: number } }
+    expect(detail.status).toBe('ready')
+    expect(detail.progress.ready).toBe(2)
+    expect((await call(B, 'GET', `/api/galleries/${created.id}`)).status).toBe(404)
+    expect(((await (await call(B, 'GET', '/api/galleries')).json()) as Array<{ title: string }>).some((g) => g.title === 'Lewat HTTP')).toBe(false)
+  })
+})

@@ -1,0 +1,20 @@
+{
+  "name": "lensaflow-platform",
+  "private": true,
+  "packageManager": "pnpm@10.1.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev:api": "pnpm --filter @lensaflow/api dev",
+    "dev:web": "pnpm --filter @lensaflow/web dev",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "build": "pnpm -r build"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
+  }
+}

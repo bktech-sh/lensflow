@@ -1,0 +1,158 @@
+import { and, eq, inArray, sql } from 'drizzle-orm'
+import type { Db } from '../db/client.js'
+import { galleries, photos, selections, studios } from '../db/schema.js'
+import type { GalleryByToken, GalleryFull, GalleryRow, GalleryStore, GallerySummary, PhotoPatch, PhotoRow } from './store.js'
+
+const galleryCols = {
+  id: galleries.id,
+  studioId: galleries.studioId,
+  title: galleries.title,
+  maxSelect: galleries.maxSelect,
+  status: galleries.status,
+  error: galleries.error,
+  clientToken: galleries.clientToken,
+  submittedAt: galleries.submittedAt,
+  submittedPositions: galleries.submittedPositions,
+  accessClosedAt: galleries.accessClosedAt,
+  createdAt: galleries.createdAt,
+}
+const photoCols = {
+  id: photos.id,
+  galleryId: photos.galleryId,
+  position: photos.position,
+  driveFileId: photos.driveFileId,
+  originalName: photos.originalName,
+  status: photos.status,
+  error: photos.error,
+  width: photos.width,
+  height: photos.height,
+}
+
+export function createDrizzleGalleryStore(db: Db): GalleryStore {
+  const selectedByGallery = async (whereStudio: ReturnType<typeof eq>) => {
+    const rows = await db
+      .select({ galleryId: selections.galleryId, position: photos.position })
+      .from(selections)
+      .innerJoin(photos, eq(photos.id, selections.photoId))
+      .innerJoin(galleries, eq(galleries.id, selections.galleryId))
+      .where(whereStudio)
+    const map = new Map<string, number[]>()
+    for (const r of rows) map.set(r.galleryId, [...(map.get(r.galleryId) ?? []), r.position])
+    return map
+  }
+
+  return {
+    async listForStudio(studioId) {
+      const rows = await db.select(galleryCols).from(galleries).where(eq(galleries.studioId, studioId)).orderBy(sql`${galleries.createdAt} desc`)
+      if (rows.length === 0) return []
+      const counts = await db
+        .select({
+          galleryId: photos.galleryId,
+          total: sql<number>`count(*)`.mapWith(Number),
+          ready: sql<number>`count(*) filter (where ${photos.status} = 'ready')`.mapWith(Number),
+          failed: sql<number>`count(*) filter (where ${photos.status} = 'failed')`.mapWith(Number),
+        })
+        .from(photos)
+        .innerJoin(galleries, eq(galleries.id, photos.galleryId))
+        .where(eq(galleries.studioId, studioId))
+        .groupBy(photos.galleryId)
+      const byId = new Map(counts.map((c) => [c.galleryId, c]))
+      const picked = await selectedByGallery(eq(galleries.studioId, studioId))
+      return rows.map((g): GallerySummary => {
+        const c = byId.get(g.id)
+        return { ...g, total: c?.total ?? 0, ready: c?.ready ?? 0, failed: c?.failed ?? 0, selectedPositions: picked.get(g.id) ?? [] }
+      })
+    },
+
+    async getForStudio(studioId, id): Promise<GalleryFull | null> {
+      const [gallery] = await db.select(galleryCols).from(galleries).where(and(eq(galleries.id, id), eq(galleries.studioId, studioId))).limit(1)
+      if (!gallery) return null
+      const rows: PhotoRow[] = await db.select(photoCols).from(photos).where(eq(photos.galleryId, id)).orderBy(photos.position)
+      const picked = await selectedByGallery(and(eq(galleries.id, id), eq(galleries.studioId, studioId))!)
+      return { gallery, photos: rows, selectedPositions: picked.get(id) ?? [] }
+    },
+
+    async insertGallery(studioId, input, driveFileIds): Promise<GalleryRow> {
+      return db.transaction(async (tx) => {
+        const [g] = await tx.insert(galleries).values({ studioId, ...input }).returning(galleryCols)
+        if (!g) throw new Error('gagal membuat galeri')
+        await tx.insert(photos).values(driveFileIds.map((driveFileId, position) => ({ galleryId: g.id, position, driveFileId })))
+        return g
+      })
+    },
+
+    async getByClientToken(token): Promise<GalleryByToken | null> {
+      const [row] = await db
+        .select({ ...galleryCols, studioName: studios.name })
+        .from(galleries)
+        .innerJoin(studios, eq(studios.id, galleries.studioId))
+        .where(eq(galleries.clientToken, token))
+        .limit(1)
+      if (!row) return null
+      const { studioName, ...gallery } = row
+      const rows: PhotoRow[] = await db.select(photoCols).from(photos).where(eq(photos.galleryId, gallery.id)).orderBy(photos.position)
+      const picked = await selectedByGallery(eq(galleries.id, gallery.id))
+      return { gallery, studioName, photos: rows, selectedPositions: picked.get(gallery.id) ?? [] }
+    },
+
+    replaceSelection(galleryId, positions, now) {
+      return db.transaction(async (tx) => {
+        const chosen = positions.length
+          ? await tx
+              .select({ id: photos.id, position: photos.position })
+              .from(photos)
+              .where(and(eq(photos.galleryId, galleryId), eq(photos.status, 'ready'), inArray(photos.position, positions)))
+          : []
+        await tx.delete(selections).where(eq(selections.galleryId, galleryId))
+        if (chosen.length) await tx.insert(selections).values(chosen.map((p) => ({ galleryId, photoId: p.id })))
+        await tx.update(galleries).set({ selectionUpdatedAt: now }).where(eq(galleries.id, galleryId))
+        return chosen.map((p) => p.position).sort((a, b) => a - b)
+      })
+    },
+
+    submitSelection(galleryId, now) {
+      return db.transaction(async (tx) => {
+        const rows = await tx
+          .select({ position: photos.position })
+          .from(selections)
+          .innerJoin(photos, eq(photos.id, selections.photoId))
+          .where(eq(selections.galleryId, galleryId))
+        const positions = rows.map((r) => r.position).sort((a, b) => a - b)
+        await tx.update(galleries).set({ submittedAt: now, submittedPositions: positions }).where(eq(galleries.id, galleryId))
+        return positions
+      })
+    },
+
+    photosWithStatus: (galleryId, status) =>
+      db.select(photoCols).from(photos).where(and(eq(photos.galleryId, galleryId), eq(photos.status, status))).orderBy(photos.position),
+
+    async updatePhoto(photoId, patch: PhotoPatch) {
+      await db.update(photos).set(patch).where(eq(photos.id, photoId))
+    },
+
+    async requeueFailedPhotos(galleryId) {
+      const rows = await db
+        .update(photos)
+        .set({ status: 'processing', error: null })
+        .where(and(eq(photos.galleryId, galleryId), eq(photos.status, 'failed')))
+        .returning({ id: photos.id })
+      return rows.length
+    },
+
+    async updateGallery(galleryId, patch) {
+      await db.update(galleries).set(patch).where(eq(galleries.id, galleryId))
+    },
+
+    async deleteGallery(studioId, galleryId) {
+      const rows = await db.delete(galleries).where(and(eq(galleries.id, galleryId), eq(galleries.studioId, studioId))).returning({ id: galleries.id })
+      return rows.length > 0
+    },
+
+    async failInterrupted() {
+      const reason = 'server dimulai ulang saat memproses'
+      const p = await db.update(photos).set({ status: 'failed', error: reason }).where(eq(photos.status, 'processing')).returning({ id: photos.id })
+      const g = await db.update(galleries).set({ status: 'failed', error: reason }).where(inArray(galleries.status, ['processing'])).returning({ id: galleries.id })
+      return { galleries: g.length, photos: p.length }
+    },
+  }
+}

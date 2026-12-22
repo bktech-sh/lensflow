@@ -1,0 +1,42 @@
+export interface UserRecord {
+  id: string
+  email: string
+  name: string | null
+  passwordHash: string | null
+  googleSub: string | null
+  studioId: string
+  studioName: string
+}
+
+export interface RefreshRecord {
+  id: string
+  userId: string
+  familyId: string
+  expiresAt: Date
+  revokedAt: Date | null
+}
+
+export interface NewRefresh {
+  userId: string
+  tokenHash: string
+  familyId: string
+  expiresAt: Date
+}
+
+/** Akses data auth. Dipisah dari rute supaya logika bisa diuji tanpa database. */
+export interface AuthStore {
+  userByEmail(email: string): Promise<UserRecord | null>
+  userById(id: string): Promise<UserRecord | null>
+  userByGoogleSub(sub: string): Promise<UserRecord | null>
+  /** Mengunci akun ke identitas Google. Hanya berhasil bila akun belum terkait Google mana pun. */
+  linkGoogleSub(userId: string, sub: string): Promise<boolean>
+  createRefresh(r: NewRefresh): Promise<void>
+  refreshByHash(tokenHash: string): Promise<RefreshRecord | null>
+  /** Mencabut token lama dan menyimpan penggantinya secara atomik. False bila token lama sudah tercabut (balapan atau dipakai ulang). */
+  rotateRefresh(oldId: string, next: NewRefresh, now: Date): Promise<boolean>
+  revokeFamily(familyId: string, now: Date): Promise<void>
+  /** Mengubah nama pengguna dan nama studionya (studio diambil dari pengguna itu, bukan dari masukan). False bila pengguna tidak ada. */
+  updateProfile(userId: string, profile: { name: string; studioName: string }): Promise<boolean>
+  /** Mengganti hash kata sandi dan mencabut SEMUA refresh token pengguna, dalam satu transaksi. False bila pengguna tidak ada. */
+  changePassword(userId: string, passwordHash: string, now: Date): Promise<boolean>
+}
