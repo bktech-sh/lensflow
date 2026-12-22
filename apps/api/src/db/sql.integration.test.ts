@@ -2,6 +2,7 @@
 // Ini yang membuktikan SQL-nya benar: filter studio_id, hitungan, transaksi rotasi token, dan RLS.
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { generateKeyPair, SignJWT } from 'jose'
 import { PGlite } from '@electric-sql/pglite'
 import { drizzle } from 'drizzle-orm/pglite'
 import { migrate } from 'drizzle-orm/pglite/migrator'
@@ -10,6 +11,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { authSession, galleryCreated } from '@memora/shared'
 import { createApp } from '../app.js'
 import { createDrizzleAuthStore } from '../auth/drizzle-store.js'
+import { createGoogleVerifier } from '../auth/google.js'
 import { generateInviteCode, hashInviteCode, normalizeInviteCode } from '../auth/invites.js'
 import { hashPassword } from '../auth/password.js'
 import { createRateLimiter } from '../auth/rate-limit.js'
@@ -694,5 +696,75 @@ describe('Kuota studio (SQL asli)', () => {
     expect(denied.status).toBe(403)
     expect(await denied.json()).toMatchObject({ code: 'quota_galleries', limit: 3, used: 3 })
     expect(await (await call('GET', '/api/galleries/usage')).json()).toMatchObject({ used: { galleries: 3, photos: 6 } })
+  })
+})
+
+describe('Daftar terbuka lewat Google (SQL asli)', () => {
+  const NOW = new Date('2026-12-22T00:00:00Z')
+  const reg = (sub: string, email: string, name: string | null = 'Rani') => {
+    let n = 0
+    return createDrizzleAuthStore(db).registerWithGoogle({ sub, email, name, studioName: `Studio ${name ?? 'Baru'}`, newSlug: () => `g-${sub}-${n++}`, now: NOW })
+  }
+  const count = async (t: typeof schema.users | typeof schema.studios) => (await db.select().from(t)).length
+
+  it('membuat studio Gratis dan pengguna tanpa kata sandi, terkunci ke Google, dengan waktu persetujuan', async () => {
+    const r = await reg('g-sub-1', 'g1@gmail.test')
+    expect(r.ok).toBe(true)
+    const u = (await db.select().from(schema.users).where(eq(schema.users.email, 'g1@gmail.test')))[0]!
+    expect(u).toMatchObject({ passwordHash: null, googleSub: 'g-sub-1', name: 'Rani', inviteId: null })
+    expect(u.termsAcceptedAt?.toISOString()).toBe(NOW.toISOString())
+    const st = (await db.select().from(schema.studios).where(eq(schema.studios.id, u.studioId)))[0]!
+    expect(st).toMatchObject({ plan: 'free', name: 'Studio Rani' })
+    expect(await createDrizzleAuthStore(db).userByGoogleSub('g-sub-1')).toMatchObject({ email: 'g1@gmail.test', studioName: 'Studio Rani' })
+  })
+
+  it('email sudah ada: dibatalkan seluruhnya (tidak ada studio atau pengguna tertinggal)', async () => {
+    const [studios0, users0] = [await count(schema.studios), await count(schema.users)]
+    expect(await reg('g-sub-2', 'a@studio.test')).toEqual({ ok: false, reason: 'taken' })
+    expect([await count(schema.studios), await count(schema.users)]).toEqual([studios0, users0])
+  })
+
+  it('identitas Google sudah dipakai akun lain (email beda): dibatalkan seluruhnya', async () => {
+    await reg('g-sub-3', 'g3@gmail.test')
+    const [studios0, users0] = [await count(schema.studios), await count(schema.users)]
+    expect(await reg('g-sub-3', 'g3-lain@gmail.test')).toEqual({ ok: false, reason: 'taken' })
+    expect([await count(schema.studios), await count(schema.users)]).toEqual([studios0, users0])
+  })
+
+  it('dua pendaftaran bersamaan untuk identitas yang sama: tepat satu akun dan satu studio baru', async () => {
+    const [studios0, users0] = [await count(schema.studios), await count(schema.users)]
+    const rs = await Promise.all([reg('g-sub-4', 'g4@gmail.test'), reg('g-sub-4', 'g4@gmail.test')])
+    expect(rs.filter((r) => r.ok)).toHaveLength(1)
+    expect([await count(schema.studios), await count(schema.users)]).toEqual([studios0 + 1, users0 + 1])
+  })
+
+  it('alur HTTP penuh: daftar (201), masuk lagi (200), paket Gratis, dan studio terpisah', async () => {
+    const { publicKey, privateKey } = await generateKeyPair('RS256')
+    const CLIENT = 'klien-uji.apps.googleusercontent.com'
+    const nonce = 'nonce-uji-yang-cukup-panjang-123'
+    const cred = await new SignJWT({ nonce, email_verified: true, sub: 'g-sub-http', email: 'http-g@gmail.test', name: 'Dewi Lestari' })
+      .setProtectedHeader({ alg: 'RS256' }).setIssuer('https://accounts.google.com').setAudience(CLIENT).setIssuedAt().setExpirationTime('10m').sign(privateKey)
+    const origins = ['http://localhost:5391']
+    const store = createDrizzleGalleryStore(db)
+    const storage = memoryStorage()
+    const processor = createGalleryProcessor({ store, storage, drive: createDriveClient({ fetchFn: async () => new Response('x', { status: 500 }), retryDelayMs: 0 }), log: () => undefined })
+    const app = createApp({
+      pingDb: async () => true,
+      webOrigins: origins,
+      galleries: { store, processor, storage, log: () => {} },
+      notifications: { store: createDrizzleNotificationStore(db), emailAvailable: false },
+      client: { store, storage, limiter: createRateLimiter(), clientIp: () => '203.0.113.9' },
+      auth: { store: createDrizzleAuthStore(db), google: createGoogleVerifier(CLIENT, publicKey), openSignup: true, jwtKey: secretKey('rahasia-uji-yang-panjang-sekali-0123456789'), cookieSecure: false, webOrigins: origins, limiter: createRateLimiter(), clientIp: () => '203.0.113.9' },
+    })
+    const post = (p: string, b: unknown) => app.request(p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) })
+    const first = await post('/api/auth/google/signup', { credential: cred, nonce, acceptTerms: true })
+    expect(first.status).toBe(201)
+    const session = authSession.parse(await first.json())
+    expect(session.user).toMatchObject({ email: 'http-g@gmail.test', studioName: 'Studio Dewi', hasPassword: false })
+    expect(session.user.studioId).not.toBe(studioA)
+    expect((await post('/api/auth/google/signup', { credential: cred, nonce, acceptTerms: true })).status).toBe(200)
+    const usage = await app.request('/api/galleries/usage', { headers: { Authorization: `Bearer ${session.accessToken}` } })
+    expect(await usage.json()).toMatchObject({ plan: 'free', used: { galleries: 0, photos: 0 } })
+    expect((await post('/api/auth/google/signup', { credential: cred, nonce, acceptTerms: false })).status).toBe(400)
   })
 })

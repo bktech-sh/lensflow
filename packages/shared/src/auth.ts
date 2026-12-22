@@ -53,3 +53,11 @@ export const registerInput = z.object({
   password: z.string().min(PASSWORD_MIN).max(PASSWORD_MAX),
 });
 export type RegisterInput = z.infer<typeof registerInput>;
+
+/** Daftar terbuka lewat Google: sama dengan login Google, ditambah persetujuan Ketentuan Layanan yang eksplisit. */
+export const googleSignupInput = googleLoginInput.extend({ acceptTerms: z.literal(true) });
+export type GoogleSignupInput = z.infer<typeof googleSignupInput>;
+
+/** Pilihan publik yang boleh diketahui web sebelum login. */
+export const authOptions = z.object({ openSignup: z.boolean() });
+export type AuthOptions = z.infer<typeof authOptions>;

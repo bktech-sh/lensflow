@@ -151,7 +151,7 @@ const app = createApp({
   client: { store: mem.store, storage, limiter, clientIp, onSelectionSubmitted: notifier.selectionSubmitted },
   notifications: { store: notifMem.store, emailAvailable: true },
   auth: {
-    store: authMem.store, google: null, jwtKey: secretKey('rahasia-demo-hanya-untuk-lokal-0123456789abcdef'),
+    store: authMem.store, google: null, openSignup: process.env.OPEN_SIGNUP === 'true', jwtKey: secretKey('rahasia-demo-hanya-untuk-lokal-0123456789abcdef'),
     cookieSecure: false, webOrigins: WEB, limiter, clientIp,
   },
 })

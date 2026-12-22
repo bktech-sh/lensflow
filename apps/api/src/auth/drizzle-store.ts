@@ -1,7 +1,7 @@
 import { and, eq, gt, isNull, lt, or, sql } from 'drizzle-orm'
 import type { Db } from '../db/client.js'
 import { inviteCodes, refreshTokens, studios, users } from '../db/schema.js'
-import type { AuthStore, NewRefresh, RefreshRecord, RegisterResult, UserRecord } from './store.js'
+import type { AuthStore, NewRefresh, RefreshRecord, RegisterGoogleResult, RegisterResult, UserRecord } from './store.js'
 
 /** Pembatal transaksi: melempar ini membuat Drizzle membatalkan semua perubahan, lalu ditangkap di luar. */
 class Abort extends Error {
@@ -96,6 +96,34 @@ export function createDrizzleAuthStore(db: Db): AuthStore {
           .where(and(eq(refreshTokens.userId, userId), isNull(refreshTokens.revokedAt)))
         return true
       })
+    },
+
+    async registerWithGoogle(i): Promise<RegisterGoogleResult> {
+      try {
+        return await db.transaction(async (tx) => {
+          let studioId: string | undefined
+          for (let attempt = 0; attempt < 4 && !studioId; attempt++) {
+            const rows = await tx
+              .insert(studios)
+              .values({ slug: i.newSlug(), name: i.studioName })
+              .onConflictDoNothing({ target: studios.slug })
+              .returning({ id: studios.id })
+            studioId = rows[0]?.id
+          }
+          if (!studioId) throw new Error('gagal membuat studio')
+          // Tanpa target: menangkap tabrakan di indeks unik email maupun google_sub, lalu membatalkan seluruh transaksi.
+          const created = await tx
+            .insert(users)
+            .values({ studioId, email: i.email, name: i.name, passwordHash: null, googleSub: i.sub, termsAcceptedAt: i.now })
+            .onConflictDoNothing()
+            .returning({ id: users.id })
+          if (created.length !== 1) throw new Abort('email_taken')
+          return { ok: true as const, user: { id: created[0]!.id, email: i.email, name: i.name, passwordHash: null, googleSub: i.sub, studioId, studioName: i.studioName } }
+        })
+      } catch (e) {
+        if (e instanceof Abort) return { ok: false, reason: 'taken' }
+        throw e
+      }
     },
 
     async inviteUsable(codeHash, now) {

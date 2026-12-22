@@ -53,6 +53,8 @@ export const users = pgTable('users', {
   googleSub: text('google_sub'),
   /** Kode undangan yang dipakai saat mendaftar. Null untuk akun buatan admin. Hanya catatan asal akun. */
   inviteId: uuid('invite_id').references(() => inviteCodes.id, { onDelete: 'set null' }),
+  /** Kapan pengguna menyetujui Ketentuan Layanan saat mendaftar sendiri (daftar terbuka lewat Google). Null untuk akun buatan admin atau lewat kode undangan. */
+  termsAcceptedAt: timestamp('terms_accepted_at', { withTimezone: true }),
   createdAt: createdAt(),
 }, (t) => [
   uniqueIndex('users_email_uq').on(t.email),

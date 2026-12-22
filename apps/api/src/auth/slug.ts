@@ -13,6 +13,13 @@ export function slugBase(name: string): string {
   return base || 'studio'
 }
 
+/** Nama studio awal untuk akun baru lewat Google: "Studio <nama depan>". Bisa diubah di Pengaturan. */
+export function defaultStudioName(name: string | null | undefined, email: string): string {
+  const first = (name ?? '').trim().split(/\s+/)[0] ?? ''
+  const base = first || (email.split('@')[0] ?? '').replace(/[^a-z0-9]+/gi, ' ').trim() || 'Baru'
+  return `Studio ${base}`.slice(0, 100)
+}
+
 const CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789'
 
 /** Slug unik untuk studio baru: dasar dari nama + akhiran acak, supaya tidak menebak atau bentrok dengan studio lain. */

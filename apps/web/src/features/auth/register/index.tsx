@@ -12,6 +12,8 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '
 import { Input } from '@/components/ui/input'
 import { PasswordInput } from '@/components/password-input'
 import { AuthLayout } from '../auth-layout'
+import { useAuthOptions } from '../options'
+import { GoogleSignup } from './google-signup'
 import { register } from '../session'
 
 const formSchema = z.object({
@@ -35,6 +37,7 @@ export function explainRegister(e: unknown): string {
 
 export function Register() {
   const { code } = useSearch({ from: '/(auth)/register' })
+  const { openSignup } = useAuthOptions()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const navigate = useNavigate()
@@ -60,9 +63,26 @@ export function Register() {
       <Card className='mx-auto w-full max-w-sm gap-4'>
         <CardHeader>
           <CardTitle className='text-lg tracking-tight'>Daftar</CardTitle>
-          <CardDescription>Buat akun studio. Pendaftaran butuh kode undangan dari admin Memora.</CardDescription>
+          <CardDescription>
+            {openSignup
+              ? 'Buat akun studio dengan akun Google, atau pakai kode undangan untuk daftar dengan email dan kata sandi.'
+              : 'Buat akun studio. Pendaftaran butuh kode undangan dari admin Memora.'}
+          </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className='grid gap-4'>
+          {openSignup && (
+            <>
+              <GoogleSignup />
+              <div className='relative'>
+                <div className='absolute inset-0 flex items-center'>
+                  <span className='w-full border-t' />
+                </div>
+                <div className='relative flex justify-center text-xs uppercase'>
+                  <span className='bg-card px-2 text-muted-foreground'>atau pakai kode undangan</span>
+                </div>
+              </div>
+            </>
+          )}
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className='grid gap-3' noValidate>
               <FormField

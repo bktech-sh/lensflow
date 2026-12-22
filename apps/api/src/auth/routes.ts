@@ -2,12 +2,12 @@ import { randomUUID } from 'node:crypto'
 import { Hono, type Context, type MiddlewareHandler } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
-import { changePasswordInput, googleLoginInput, loginInput, registerInput, updateProfileInput, type AuthSession } from '@memora/shared'
+import { changePasswordInput, googleLoginInput, googleSignupInput, loginInput, registerInput, updateProfileInput, type AuthOptions, type AuthSession } from '@memora/shared'
 import { hashInviteCode, normalizeInviteCode } from './invites.js'
 import { dummyHash, hashPassword, verifyPassword } from './password.js'
-import { newStudioSlug } from './slug.js'
+import { defaultStudioName, newStudioSlug } from './slug.js'
 import type { RateLimiter } from './rate-limit.js'
-import type { GoogleVerifier } from './google.js'
+import type { GoogleIdentity, GoogleVerifier } from './google.js'
 import type { AuthStore, UserRecord } from './store.js'
 import {
   hashRefreshToken,
@@ -27,6 +27,8 @@ export interface AuthDeps {
   store: AuthStore
   /** Null bila GOOGLE_CLIENT_ID tidak diisi. */
   google: GoogleVerifier | null
+  /** Daftar terbuka lewat Google (env OPEN_SIGNUP). Bawaan mati. */
+  openSignup?: boolean
   jwtKey: Uint8Array
   cookieSecure: boolean
   webOrigins: string[]
@@ -50,6 +52,7 @@ const bad = (c: Context) => c.json({ error: 'permintaan tidak valid' }, 400)
 
 export function createAuthRoutes(deps: AuthDeps) {
   const { store, google, jwtKey, cookieSecure, webOrigins, limiter, clientIp } = deps
+  const openSignup = deps.openSignup === true
   const now = deps.now ?? (() => new Date())
   const app = new Hono<AuthEnv>()
 
@@ -141,6 +144,34 @@ export function createAuthRoutes(deps: AuthDeps) {
     return startSession(c, res.user, 201)
   })
 
+  /** Alasan di log server saja (nama galat dan klaim yang ditolak), tidak pernah token atau isinya, dan tidak ke klien. */
+  const verifyGoogle = async (credential: string, nonce: string): Promise<GoogleIdentity | null> => {
+    try {
+      return await google!(credential, nonce)
+    } catch (err) {
+      const e = err as { code?: unknown; claim?: unknown; message?: unknown }
+      console.error('[auth/google] ditolak:', typeof e.code === 'string' ? e.code : 'galat', typeof e.claim === 'string' ? `klaim=${e.claim}` : '', typeof e.message === 'string' ? e.message.slice(0, 120) : '')
+      return null
+    }
+  }
+
+  /**
+   * Akun yang sudah ada untuk identitas Google ini: lewat sub, atau lewat email lalu mengunci sub-nya (email Google sudah
+   * terverifikasi). 'conflict' bila email itu sudah terkunci ke identitas Google lain. null bila belum ada akun.
+   */
+  async function existingGoogleUser(identity: GoogleIdentity): Promise<UserRecord | 'conflict' | null> {
+    const bySub = await store.userByGoogleSub(identity.sub)
+    if (bySub) return bySub
+    const byEmail = await store.userByEmail(identity.email)
+    if (!byEmail) return null
+    if (byEmail.googleSub) return 'conflict'
+    if (!(await store.linkGoogleSub(byEmail.id, identity.sub))) return 'conflict'
+    return { ...byEmail, googleSub: identity.sub }
+  }
+
+  // Pilihan publik untuk web: apakah daftar terbuka sedang dibuka.
+  app.get('/options', (c) => c.json({ openSignup } satisfies AuthOptions))
+
   app.post('/google', async (c) => {
     if (!google) return c.json({ error: 'login Google tidak aktif' }, 503)
     const body = await c.req.json().catch(() => null)
@@ -149,25 +180,47 @@ export function createAuthRoutes(deps: AuthDeps) {
 
     if (!limiter.take(`google:ip:${clientIp(c)}`, 30, WINDOW_MS)) return c.json({ error: 'terlalu banyak percobaan' }, 429)
 
-    let identity
-    try {
-      identity = await google(parsed.data.credential, parsed.data.nonce)
-    } catch (err) {
-      // Alasan hanya ke log server (nama galat dan klaim yang ditolak), tidak pernah token atau isinya, dan tidak ke klien.
-      const e = err as { code?: unknown; claim?: unknown; message?: unknown }
-      console.error('[auth/google] ditolak:', typeof e.code === 'string' ? e.code : 'galat', typeof e.claim === 'string' ? `klaim=${e.claim}` : '', typeof e.message === 'string' ? e.message.slice(0, 120) : '')
-      return c.json({ error: 'verifikasi Google gagal' }, 401)
-    }
+    const identity = await verifyGoogle(parsed.data.credential, parsed.data.nonce)
+    if (!identity) return c.json({ error: 'verifikasi Google gagal' }, 401)
 
-    // Hanya akun yang sudah dibuat admin. Identitas Google yang sudah terkunci ke akun lain tidak bisa dipakai ulang.
-    let user = await store.userByGoogleSub(identity.sub)
-    if (!user) {
-      const byEmail = await store.userByEmail(identity.email)
-      if (!byEmail || byEmail.googleSub) return c.json({ error: 'akun belum terdaftar' }, 403)
-      if (!(await store.linkGoogleSub(byEmail.id, identity.sub))) return c.json({ error: 'akun belum terdaftar' }, 403)
-      user = { ...byEmail, googleSub: identity.sub }
-    }
+    // Login hanya untuk akun yang sudah ada. Identitas Google yang sudah terkunci ke akun lain tidak bisa dipakai ulang.
+    const user = await existingGoogleUser(identity)
+    if (!user || user === 'conflict') return c.json({ error: 'akun belum terdaftar' }, 403)
     return startSession(c, user)
+  })
+
+  // Daftar terbuka: siapa pun dengan akun Google boleh membuat studio sendiri (paket Gratis), asal saklar OPEN_SIGNUP menyala
+  // dan ketentuan layanan disetujui secara eksplisit. Akun yang sudah ada diperlakukan sebagai login biasa.
+  app.post('/google/signup', async (c) => {
+    if (!google) return c.json({ error: 'login Google tidak aktif' }, 503)
+    if (!openSignup) return c.json({ error: 'pendaftaran terbuka belum dibuka', code: 'signup_closed' }, 403)
+    const parsed = googleSignupInput.safeParse(await c.req.json().catch(() => null))
+    if (!parsed.success) return bad(c)
+
+    if (!limiter.take(`google-signup:ip:${clientIp(c)}`, 10, WINDOW_MS)) return c.json({ error: 'terlalu banyak percobaan' }, 429)
+
+    const identity = await verifyGoogle(parsed.data.credential, parsed.data.nonce)
+    if (!identity) return c.json({ error: 'verifikasi Google gagal' }, 401)
+
+    const conflict = () => c.json({ error: 'email itu sudah terdaftar dengan akun lain' }, 409)
+    const existing = await existingGoogleUser(identity)
+    if (existing === 'conflict') return conflict()
+    if (existing) return startSession(c, existing)
+
+    const studioName = defaultStudioName(identity.name, identity.email)
+    const res = await store.registerWithGoogle({
+      sub: identity.sub,
+      email: identity.email,
+      name: identity.name ?? null,
+      studioName,
+      newSlug: () => newStudioSlug(studioName),
+      now: now(),
+    })
+    if (res.ok) return startSession(c, res.user, 201)
+    // Tabrakan balapan: dua permintaan untuk identitas yang sama. Yang kedua cukup masuk ke akun yang baru jadi.
+    const again = await existingGoogleUser(identity)
+    if (again && again !== 'conflict') return startSession(c, again)
+    return conflict()
   })
 
   app.post('/refresh', sameOriginOnly, async (c) => {

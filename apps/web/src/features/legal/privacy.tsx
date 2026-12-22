@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
+import { List, Section } from './parts'
 
 // Isi kebijakan ini mencerminkan data yang benar-benar disimpan aplikasi (lihat skema database).
 // Ubah teks ini bersamaan dengan perubahan perilaku data, dan perbarui UPDATED.
@@ -7,25 +7,6 @@ const UPDATED = '22 Desember 2026'
 const APP = 'Memora'
 const OPERATOR = 'BK Tech'
 const CONTACT_EMAIL = (import.meta.env.VITE_CONTACT_EMAIL as string | undefined)?.trim() || ''
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className='space-y-3'>
-      <h2 className='text-lg font-semibold tracking-tight'>{title}</h2>
-      <div className='text-muted-foreground space-y-3 text-sm leading-relaxed'>{children}</div>
-    </section>
-  )
-}
-
-function List({ items }: { items: ReactNode[] }) {
-  return (
-    <ul className='list-disc space-y-1.5 pl-5'>
-      {items.map((item, i) => (
-        <li key={i}>{item}</li>
-      ))}
-    </ul>
-  )
-}
 
 export function PrivacyPage() {
   return (
@@ -58,6 +39,7 @@ export function PrivacyPage() {
           <List
             items={[
               'email, nama, dan nama studio;',
+              'bila Anda mendaftar sendiri, waktu Anda menyetujui Ketentuan Layanan;',
               'kata sandi dalam bentuk hash Argon2id (kami tidak menyimpan kata sandi asli), atau pengenal akun Google bila masuk dengan Google;',
               'token sesi yang disimpan dalam bentuk hash, dan cookie sesi bernama lf_refresh (httpOnly, hanya untuk menjaga Anda tetap masuk).',
             ]}

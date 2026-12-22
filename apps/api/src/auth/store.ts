@@ -33,6 +33,15 @@ export interface RegisterWithInvite {
   newSlug: () => string
   now: Date
 }
+export interface RegisterWithGoogle {
+  sub: string
+  email: string
+  name: string | null
+  studioName: string
+  newSlug: () => string
+  now: Date
+}
+export type RegisterGoogleResult = { ok: true; user: UserRecord } | { ok: false; reason: 'taken' }
 export type RegisterResult = { ok: true; user: UserRecord } | { ok: false; reason: 'invalid_code' | 'email_taken' }
 
 /** Akses data auth. Dipisah dari rute supaya logika bisa diuji tanpa database. */
@@ -59,4 +68,9 @@ export interface AuthStore {
    * dan jatah kode tidak berkurang.
    */
   registerWithInvite(input: RegisterWithInvite): Promise<RegisterResult>
+  /**
+   * Daftar terbuka: buat studio dan pengguna (tanpa kata sandi, terkunci ke identitas Google) dalam satu transaksi,
+   * mencatat waktu persetujuan ketentuan. Bila email atau identitas Google sudah ada, semuanya dibatalkan ('taken').
+   */
+  registerWithGoogle(input: RegisterWithGoogle): Promise<RegisterGoogleResult>
 }

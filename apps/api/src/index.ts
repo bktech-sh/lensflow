@@ -61,6 +61,7 @@ const app = createApp({
   auth: {
     store: createDrizzleAuthStore(db),
     google: env.GOOGLE_CLIENT_ID ? createGoogleVerifier(env.GOOGLE_CLIENT_ID) : null,
+    openSignup: env.OPEN_SIGNUP,
     jwtKey: secretKey(env.JWT_SECRET),
     cookieSecure: env.COOKIE_SECURE,
     webOrigins: env.WEB_ORIGINS,

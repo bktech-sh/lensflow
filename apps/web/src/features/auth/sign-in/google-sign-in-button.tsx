@@ -4,11 +4,13 @@ import { loadGoogle, newNonce } from '@/lib/google'
 const CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID
 
 interface Props {
+  /** Teks tombol Google. Bawaan "Lanjutkan dengan Google"; "signup_with" untuk halaman daftar. */
+  text?: 'continue_with' | 'signup_with'
   onCredential: (credential: string, nonce: string) => void
   onError: (message: string) => void
 }
 
-export function GoogleSignInButton({ onCredential, onError }: Props) {
+export function GoogleSignInButton({ onCredential, onError, text = 'continue_with' }: Props) {
   const box = useRef<HTMLDivElement>(null)
   const [ready, setReady] = useState(false)
   // callback terbaru tanpa menginisialisasi ulang Google tiap render
@@ -34,7 +36,7 @@ export function GoogleSignInButton({ onCredential, onError }: Props) {
           type: 'standard',
           theme: 'outline',
           size: 'large',
-          text: 'continue_with',
+          text,
           shape: 'rectangular',
           logo_alignment: 'left',
           locale: 'id',

@@ -13,7 +13,7 @@ import type { GoogleVerifier } from './google.js'
 import type { UserRecord } from './store.js'
 
 /** Perangkat uji: app lengkap dengan penyimpanan di memori dan jam yang bisa dimajukan. */
-export function makeTestApp(opts: { users?: UserRecord[]; google?: GoogleVerifier | null; googleFactory?: (clock: { t: Date }) => GoogleVerifier; jwtSecret?: string; pingDb?: () => Promise<boolean>; driveFetch?: FetchFn; emailSender?: EmailSender | null; onSelectionSubmitted?: (e: { studioId: string; galleryId: string }) => Promise<void> | void } = {}) {
+export function makeTestApp(opts: { users?: UserRecord[]; openSignup?: boolean; google?: GoogleVerifier | null; googleFactory?: (clock: { t: Date }) => GoogleVerifier; jwtSecret?: string; pingDb?: () => Promise<boolean>; driveFetch?: FetchFn; emailSender?: EmailSender | null; onSelectionSubmitted?: (e: { studioId: string; galleryId: string }) => Promise<void> | void } = {}) {
   const mem = createMemoryAuthStore(opts.users ?? [])
   const clock = { t: new Date('2026-12-22T00:00:00Z') }
   const google = opts.googleFactory ? opts.googleFactory(clock) : (opts.google ?? null)
@@ -39,6 +39,7 @@ export function makeTestApp(opts: { users?: UserRecord[]; google?: GoogleVerifie
     auth: {
       store: mem.store,
       google,
+      openSignup: opts.openSignup,
       jwtKey: secretKey(opts.jwtSecret ?? 'rahasia-uji-yang-panjang-sekali-0123456789'),
       cookieSecure: false,
       webOrigins: ['http://localhost:5391'],

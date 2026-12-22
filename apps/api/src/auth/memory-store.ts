@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { generateInviteCode, hashInviteCode, normalizeInviteCode } from './invites.js'
-import type { AuthStore, NewRefresh, RefreshRecord, RegisterResult, UserRecord } from './store.js'
+import type { AuthStore, NewRefresh, RefreshRecord, RegisterGoogleResult, RegisterResult, UserRecord } from './store.js'
 
 interface MemInvite {
   id: string
@@ -15,6 +15,8 @@ export function createMemoryAuthStore(seed: UserRecord[] = []) {
   const userList = new Map(seed.map((u) => [u.id, { ...u }]))
   const refresh = new Map<string, RefreshRecord & { tokenHash: string }>()
   const invites = new Map<string, MemInvite>()
+  /** userId -> waktu persetujuan ketentuan (untuk tes). */
+  const termsAccepted = new Map<string, Date>()
   const usable = (r: MemInvite | undefined, now: Date) => !!r && !r.revokedAt && (!r.expiresAt || r.expiresAt > now) && r.usedCount < r.maxUses
 
   const store: AuthStore = {
@@ -65,6 +67,13 @@ export function createMemoryAuthStore(seed: UserRecord[] = []) {
       for (const r of refresh.values()) if (r.userId === userId && !r.revokedAt) r.revokedAt = now
       return true
     },
+    async registerWithGoogle(i): Promise<RegisterGoogleResult> {
+      if ([...userList.values()].some((u) => u.email === i.email || u.googleSub === i.sub)) return { ok: false, reason: 'taken' }
+      const user: UserRecord = { id: randomUUID(), email: i.email, name: i.name, passwordHash: null, googleSub: i.sub, studioId: randomUUID(), studioName: i.studioName }
+      userList.set(user.id, user)
+      termsAccepted.set(user.id, i.now)
+      return { ok: true, user }
+    },
     async inviteUsable(codeHash, now) {
       return usable(invites.get(codeHash), now)
     },
@@ -92,6 +101,7 @@ export function createMemoryAuthStore(seed: UserRecord[] = []) {
     users: userList,
     tokens: refresh,
     invites,
+    termsAccepted,
     /** Untuk tes: buat kode undangan, mengembalikan kode asli (yang disimpan hanya hash-nya). */
     addInvite(opts: { maxUses?: number; expiresAt?: Date | null; revokedAt?: Date | null } = {}) {
       const code = generateInviteCode()

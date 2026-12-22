@@ -3,6 +3,8 @@ import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey, type KeyObject, ty
 export interface GoogleIdentity {
   sub: string
   email: string
+  /** Nama dari profil Google (klaim `name`), bila ada. Dipakai sebagai nama awal akun baru. */
+  name?: string | null
 }
 
 export type GoogleVerifier = (credential: string, nonce: string) => Promise<GoogleIdentity>
@@ -31,6 +33,7 @@ export function createGoogleVerifier(
     if (payload.email_verified !== true) throw new Error('email Google belum terverifikasi')
     if (typeof payload.sub !== 'string' || !payload.sub) throw new Error('sub kosong')
     if (typeof payload.email !== 'string' || !payload.email) throw new Error('email kosong')
-    return { sub: payload.sub, email: payload.email.trim().toLowerCase() }
+    const name = typeof payload.name === 'string' ? payload.name.trim().slice(0, 100) : ''
+    return { sub: payload.sub, email: payload.email.trim().toLowerCase(), name: name || null }
   }
 }

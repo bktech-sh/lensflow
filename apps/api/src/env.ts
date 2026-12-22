@@ -21,6 +21,11 @@ const schema = z
       .enum(['true', 'false'])
       .default('false')
       .transform((v) => v === 'true'),
+    /** true = siapa pun dengan akun Google boleh membuat studio sendiri (daftar terbuka). Bawaan mati; matikan lagi bila ada penyalahgunaan. */
+    OPEN_SIGNUP: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((v) => v === 'true'),
     /** Folder penyimpanan gambar bila S3_* tidak dikonfigurasi (hanya untuk pengembangan). */
     DATA_DIR: z.string().default('./data'),
     /** Storage kompatibel S3: Supabase Storage, Cloudflare R2, dan sejenisnya. Empat variabel pertama diisi semua atau kosong semua. */
