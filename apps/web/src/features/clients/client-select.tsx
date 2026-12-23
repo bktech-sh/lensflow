@@ -11,7 +11,9 @@ export function ClientSelect({ value, onChange, disabled }: { value: string | nu
   const { data = [] } = useClients()
   return (
     <div className='grid gap-2'>
-      <Label htmlFor='client'>Klien</Label>
+      <Label htmlFor='client' className='max-sm:sr-only'>
+        Klien
+      </Label>
       <Select value={value ?? NONE} disabled={disabled} onValueChange={(v) => onChange(v === NONE ? null : v)}>
         <SelectTrigger id='client' className='w-full bg-card data-[size=default]:h-11'>
           <SelectValue />
@@ -26,7 +28,7 @@ export function ClientSelect({ value, onChange, disabled }: { value: string | nu
           ))}
         </SelectContent>
       </Select>
-      <Link to='/clients' className='text-sm text-muted-foreground underline underline-offset-4'>
+      <Link to='/clients' className='text-sm text-muted-foreground underline underline-offset-4 max-sm:hidden'>
         Kelola klien
       </Link>
     </div>

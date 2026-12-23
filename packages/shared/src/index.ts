@@ -17,6 +17,7 @@ export const createGalleryInput = z.object({
 export type CreateGalleryInput = z.infer<typeof createGalleryInput>;
 
 /** Fotografer menutup (true) atau membuka (false) akses klien. */
+export const setMaxSelectInput = z.object({ maxSelect: z.number().int().positive().max(5000).nullable() });
 export const setAccessInput = z.object({ closed: z.boolean() });
 export type SetAccessInput = z.infer<typeof setAccessInput>;
 
@@ -66,6 +67,7 @@ export const studioColorInput = z.object({
 
 export * from './auth';
 export * from './plans';
+export * from './invoice';
 export * from './drive';
 
 /**

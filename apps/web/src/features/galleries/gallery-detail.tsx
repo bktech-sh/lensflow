@@ -16,13 +16,14 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
-import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Cover, panel } from './dashboard'
 import { PhotoPreview } from './photo-preview'
+import { MaxSelect } from './max-select'
 import { WhatsappIcon } from '@/assets/whatsapp-icon'
 import { ClientSelect } from '@/features/clients/client-select'
+import { InvoiceCard } from '../invoices/invoice-card'
 import { clientUrl, selectedFileNames, selectionStatus, whatsappUrl } from './share'
 
 const STATUS = {
@@ -181,43 +182,86 @@ function Detail({ g }: { g: GalleryDetail }) {
   })
 
   const cover = g.photos.filter((p) => p.status === 'ready').sort((a, b) => a.position - b.position)[0]?.position ?? null
-  const facts: Array<[string, string]> = [
-    ['Foto siap', `${g.progress.ready}/${g.progress.total}`],
-    ['Dipilih klien', String(picked.length)],
-    ['Batas pilihan', g.maxSelect === null ? 'Bebas' : String(g.maxSelect)],
-    ['Akses klien', g.accessClosed ? 'Ditutup' : 'Terbuka'],
-  ]
-
   const pct = g.progress.total ? Math.round(((g.progress.ready + g.progress.failed) / g.progress.total) * 100) : 0
 
+  const linkCard = (
+    <section className={cn(panel, 'grid gap-3 p-3 sm:p-4')}>
+      <h3 className='font-serif text-lg font-semibold sm:text-xl'>Link untuk klien</h3>
+      <ClientSelect value={g.client?.id ?? null} onChange={(v) => assign.mutate(v)} disabled={assign.isPending} />
+      <div className='flex flex-wrap gap-2'>
+        <CopyButton text={link} label='Salin link' done='Link disalin' />
+        <Button asChild variant='outline' size='sm'>
+          <a href={whatsappUrl(g.title, link, g.client?.whatsapp)} target='_blank' rel='noopener noreferrer'>
+            <WhatsappIcon className='text-[#128C7E] dark:text-[#25D366]' /> {g.client ? `Kirim ke ${g.client.name}` : 'Kirim'}
+          </a>
+        </Button>
+      </div>
+      <label className='flex items-center justify-between gap-4 border-t pt-3 text-sm font-medium'>
+        Akses klien {g.accessClosed ? 'ditutup' : 'terbuka'}
+        <Switch checked={!g.accessClosed} disabled={access.isPending} onCheckedChange={(open) => access.mutate(!open)} aria-label='Akses klien terbuka' />
+      </label>
+    </section>
+  )
+  const picksCard = (
+    <section className={cn(panel, 'grid gap-3 p-3 sm:gap-4 sm:p-4')}>
+        <div className='flex flex-wrap items-center justify-between gap-2'>
+          <h3 className='font-serif text-lg font-semibold sm:text-xl'>Pilihan klien</h3>
+          <Badge role='status' className={selectionStatus(g, picked.length).className}>
+            {selectionStatus(g, picked.length).label}
+          </Badge>
+        </div>
+
+        <MaxSelect galleryId={g.id} value={g.maxSelect} picked={picked.length} />
+
+        {g.submittedAt ? (
+          <p className='text-sm text-muted-foreground tabular-nums'>
+            Dikirim {waktu(g.submittedAt)}
+            {g.changedSinceSubmit && g.selectionUpdatedAt && `, diubah ${waktu(g.selectionUpdatedAt)}`}
+          </p>
+        ) : (
+          g.selectionUpdatedAt && <p className='text-sm text-muted-foreground tabular-nums'>Terakhir diubah {waktu(g.selectionUpdatedAt)}</p>
+        )}
+
+        {picked.length > 0 && (
+          <div className='overflow-hidden rounded-lg border'>
+            <div className='flex items-center justify-between gap-2 border-b bg-muted/50 py-1.5 ps-3 pe-1.5'>
+              <span className='text-sm font-medium'>Nama file</span>
+              <CopyButton text={names} label='Salin semua' done={`${picked.length} nama file disalin`} />
+            </div>
+            <ol className='max-h-56 divide-y overflow-y-auto font-mono text-sm' tabIndex={0} aria-label='Nama file yang dipilih klien'>
+              {names.split('\n').map((name, i) => (
+                <li key={`${i}-${name}`} className='flex gap-3 px-3 py-1.5'>
+                  <span className='w-6 shrink-0 text-end text-muted-foreground tabular-nums'>{i + 1}</span>
+                  <span className='min-w-0 break-all select-all'>{name}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
+    </section>
+  )
+
   return (
-    <div className='grid gap-6'>
-      <section className='relative isolate flex min-h-52 items-end overflow-hidden rounded-xl bg-brand-800 p-5 text-white sm:p-7'>
+    <div className='grid gap-3 sm:gap-4'>
+      <section className='relative isolate flex min-h-44 items-end overflow-hidden rounded-xl bg-brand-800 p-4 text-white sm:min-h-36 sm:px-5'>
         {cover !== null && <Cover g={{ id: g.id, cover }} size='full' className='absolute inset-0 -z-20 size-full' />}
         <div className='absolute inset-0 -z-10 bg-linear-to-r from-brand-900 via-brand-800/85 to-brand-800/30' />
-        <div className='flex w-full flex-wrap items-end justify-between gap-4'>
+        <div className='flex w-full flex-wrap items-end justify-between gap-3'>
           <div className='min-w-0'>
-            <Badge variant='outline' className='border-white/50 text-white'>
-              {STATUS[g.status].label}
-            </Badge>
-            <h2 className='mt-2 font-serif text-3xl leading-tight font-semibold text-balance break-words sm:text-4xl'>{g.title}</h2>
+            {(g.status !== 'ready' || g.accessClosed) && (
+              <Badge variant='outline' className='mb-1 border-white/50 text-white'>
+                {g.status !== 'ready' ? STATUS[g.status].label : 'Akses ditutup'}
+              </Badge>
+            )}
+            <h2 className='font-serif text-3xl leading-tight font-semibold text-balance break-words sm:text-4xl'>{g.title}</h2>
           </div>
-          <Button asChild variant='outline' className='rounded-full border-white/60 bg-transparent text-white hover:bg-white/15 hover:text-white dark:bg-transparent'>
-            <a href={link} target='_blank' rel='noopener noreferrer'>
+          <Button asChild size='sm' variant='outline' className='rounded-full border-white/60 bg-transparent text-white hover:bg-white/15 hover:text-white dark:bg-transparent'>
+            <a href={link} target='_blank' rel='noopener noreferrer' >
               <ExternalLink /> Lihat sebagai klien
             </a>
           </Button>
         </div>
       </section>
-
-      <dl className='grid grid-cols-2 gap-3 @3xl/content:grid-cols-4'>
-        {facts.map(([label, value]) => (
-          <div key={label} className={cn(panel, 'p-4')}>
-            <dt className='text-sm text-muted-foreground'>{label}</dt>
-            <dd className='font-serif text-3xl font-semibold tabular-nums lining-nums'>{value}</dd>
-          </div>
-        ))}
-      </dl>
 
       {g.status === 'processing' && (
         <div role='status' className='grid gap-2 rounded-lg border bg-muted/40 p-4 text-sm'>
@@ -232,97 +276,24 @@ function Detail({ g }: { g: GalleryDetail }) {
       )}
       {g.status === 'failed' && g.error && <p className='rounded-lg border border-destructive/40 p-4 text-sm text-destructive'>{g.error}</p>}
 
-      {/* Sempit: link dan pilihan dulu, hapus paling bawah. Lebar: keduanya pindah ke kolom kanan. */}
-      <div className='grid grid-cols-1 items-start gap-6 @4xl/content:grid-cols-[minmax(0,1fr)_22rem] @4xl/content:grid-rows-[auto_1fr]'>
-        <div className='grid min-w-0 grid-cols-1 gap-4 @4xl/content:col-start-2 @4xl/content:row-start-1'>
-      <section className={cn(panel, 'grid gap-3 p-4')}>
-          <h3 className='font-serif text-xl font-semibold'>Link untuk klien</h3>
-          <ClientSelect value={g.client?.id ?? null} onChange={(v) => assign.mutate(v)} disabled={assign.isPending} />
-          <div className='flex items-center justify-between gap-4 rounded-md border p-3'>
-            <div>
-              <label htmlFor='access' className='text-sm font-medium'>
-                Akses klien {g.accessClosed ? 'ditutup' : 'terbuka'}
-              </label>
-              <p className='text-sm text-muted-foreground'>
-                {g.accessClosed
-                  ? 'Klien tidak bisa membuka galeri.'
-                  : 'Tutup bila belum lunas.'}
-              </p>
-            </div>
-            <Switch id='access' checked={!g.accessClosed} disabled={access.isPending} onCheckedChange={(open) => access.mutate(!open)} aria-label='Akses klien terbuka' />
-          </div>
-          <Input readOnly value={link} onFocus={(e) => e.currentTarget.select()} aria-label='Link untuk klien' />
-          <div className='flex flex-wrap gap-2'>
-            <CopyButton text={link} label='Salin link' done='Link disalin' />
-            <Button asChild variant='outline' size='sm'>
-              <a href={whatsappUrl(g.title, link, g.client?.whatsapp)} target='_blank' rel='noopener noreferrer'>
-                <WhatsappIcon className='text-[#128C7E] dark:text-[#25D366]' /> {g.client ? `Kirim ke ${g.client.name}` : 'Kirim'}
-              </a>
-            </Button>
-          </div>
-      </section>
+      {/* HP: invoice, link, foto, pilihan klien, hapus. Lebar: foto di kiri, sisanya di kolom kanan. */}
+      <div className='grid grid-cols-1 items-start gap-3 sm:gap-4 @4xl/content:grid-cols-[minmax(0,1fr)_22rem] @4xl/content:grid-rows-[auto_auto_auto_1fr]'>
+        <div className='grid min-w-0 grid-cols-1 gap-3 sm:gap-4 @4xl/content:col-start-2 @4xl/content:row-start-1'>
+      <InvoiceCard galleryId={g.id} title={g.title} whatsapp={g.client?.whatsapp} />
 
-      <section className={cn(panel, 'grid gap-4 p-4')}>
-          <div className='flex flex-wrap items-center justify-between gap-2'>
-            <h3 className='font-serif text-xl font-semibold'>Pilihan klien</h3>
-            <Badge role='status' className={selectionStatus(g, picked.length).className}>
-              {selectionStatus(g, picked.length).label}
-            </Badge>
-          </div>
-
-          <div className='grid gap-2'>
-            <p className='text-sm text-muted-foreground tabular-nums'>
-              <span className='font-serif text-3xl font-semibold text-foreground lining-nums'>{picked.length}</span>
-              {g.maxSelect !== null ? ` / ${g.maxSelect}` : ''} foto dipilih
-            </p>
-            {g.maxSelect !== null && (
-              <div className='h-1.5 overflow-hidden rounded-full bg-muted' aria-hidden>
-                <div className='h-full rounded-full bg-primary' style={{ width: `${Math.min(100, (picked.length / g.maxSelect) * 100)}%` }} />
-              </div>
-            )}
-          </div>
-
-          {(g.submittedAt || g.selectionUpdatedAt) && (
-            <dl className='grid grid-cols-2 divide-x rounded-lg border text-sm tabular-nums'>
-              {[
-                { label: 'Terakhir dikirim', iso: g.submittedAt },
-                { label: 'Terakhir diubah', iso: g.selectionUpdatedAt },
-              ].map(({ label, iso }) => (
-                <div key={label} className='px-3 py-2'>
-                  <dt className='text-xs text-muted-foreground'>{label}</dt>
-                  <dd className='font-medium'>{iso ? waktu(iso) : '-'}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
-
-          {picked.length > 0 && (
-            <div className='overflow-hidden rounded-lg border'>
-              <div className='flex items-center justify-between gap-2 border-b bg-muted/50 py-1.5 ps-3 pe-1.5'>
-                <span className='text-sm font-medium'>Nama file</span>
-                <CopyButton text={names} label='Salin semua' done={`${picked.length} nama file disalin`} />
-              </div>
-              <ol className='max-h-56 divide-y overflow-y-auto font-mono text-sm' tabIndex={0} aria-label='Nama file yang dipilih klien'>
-                {names.split('\n').map((name, i) => (
-                  <li key={`${i}-${name}`} className='flex gap-3 px-3 py-1.5'>
-                    <span className='w-6 shrink-0 text-end text-muted-foreground tabular-nums'>{i + 1}</span>
-                    <span className='min-w-0 break-all select-all'>{name}</span>
-                  </li>
-                ))}
-              </ol>
-            </div>
-          )}
-      </section>
+      {linkCard}
         </div>
-        <div className='min-w-0 @4xl/content:col-start-1 @4xl/content:row-span-2 @4xl/content:row-start-1'>
-      <section className={cn(panel, 'grid content-start gap-4 p-4 sm:p-5')}>
+        <div className='min-w-0 @4xl/content:col-start-1 @4xl/content:row-span-4 @4xl/content:row-start-1'>
+      <section className={cn(panel, 'grid content-start gap-3 p-3 sm:gap-4 sm:p-5')}>
           <div className='flex flex-wrap items-center justify-between gap-2'>
             <div>
-              <h3 className='font-serif text-xl font-semibold'>Foto</h3>
-              <p className='text-sm tabular-nums text-muted-foreground'>
-                {g.progress.ready} siap dari {g.progress.total}
-                {g.progress.failed > 0 && <span className='text-destructive'>, {g.progress.failed} gagal</span>}
-              </p>
+              <h3 className='font-serif text-lg font-semibold sm:text-xl'>Foto</h3>
+              {g.progress.ready < g.progress.total && (
+                <p className='text-sm tabular-nums text-muted-foreground'>
+                  {g.progress.ready} siap dari {g.progress.total}
+                  {g.progress.failed > 0 && <span className='text-destructive'>, {g.progress.failed} gagal</span>}
+                </p>
+              )}
             </div>
             {failed.length > 0 && g.status !== 'processing' && (
               <Button size='sm' variant='outline' onClick={() => retry.mutate()} disabled={retry.isPending || (!fromLink && !cfg)}>
@@ -345,20 +316,11 @@ function Detail({ g }: { g: GalleryDetail }) {
           )}
       </section>
         </div>
-        <div className='min-w-0 @4xl/content:col-start-2 @4xl/content:row-start-2'>
-      <section className={cn(panel, 'grid gap-3 border-destructive/30 p-4')}>
-          <div>
-            <h3 className='font-serif text-xl font-semibold'>Hapus galeri</h3>
-            <p className='text-sm text-muted-foreground'>
-              {g.status === 'processing'
-                ? 'Tunggu sampai foto selesai diproses.'
-                : 'Permanen. Foto asli di Drive tetap aman.'}
-            </p>
-          </div>
-          <Button variant='outline' className='text-destructive hover:text-destructive' disabled={g.status === 'processing'} onClick={() => setConfirmDelete(true)}>
-            <Trash2 /> Hapus galeri
-          </Button>
-      </section>
+        <div className='min-w-0 @4xl/content:col-start-2 @4xl/content:row-start-2'>{picksCard}</div>
+        <div className='min-w-0 @4xl/content:col-start-2 @4xl/content:row-start-3'>
+      <Button variant='ghost' size='sm' className='text-destructive hover:text-destructive' disabled={g.status === 'processing'} onClick={() => setConfirmDelete(true)}>
+        <Trash2 /> Hapus galeri
+      </Button>
         </div>
       </div>
 

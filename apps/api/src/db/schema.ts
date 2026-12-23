@@ -24,6 +24,10 @@ export const studios = pgTable('studios', {
   logoVersion: text('logo_version'),
   /** Warna tema pilihan studio (#rrggbb); null = warna Memora. */
   brandColor: text('brand_color'),
+  /** Daftar rekening dan e-wallet studio (JSON), tampil di invoice. */
+  paymentInfo: text('payment_info'),
+  /** Versi gambar QRIS studio; null bila belum unggah. */
+  qrisVersion: text('qris_version'),
   createdAt: createdAt(),
 }, (t) => [uniqueIndex('studios_slug_uq').on(t.slug)]).enableRLS();
 
@@ -163,4 +167,26 @@ export const notifications = pgTable('notifications', {
   uniqueIndex('notifications_open_dedupe_uq').on(t.dedupeKey).where(sql`${t.status} in ('pending', 'sending')`),
   index('notifications_due_idx').on(t.status, t.nextAttemptAt),
   index('notifications_studio_idx').on(t.studioId),
+]).enableRLS();
+
+/** Tagihan studio ke kliennya, satu per galeri. Hanya pencatatan; uang tidak lewat Memora. */
+export const invoices = pgTable('invoices', {
+  id: id(),
+  studioId: uuid('studio_id').notNull().references(() => studios.id, { onDelete: 'cascade' }),
+  galleryId: uuid('gallery_id').notNull().references(() => galleries.id, { onDelete: 'cascade' }),
+  /** Nomor urut per studio, dan tahun saat dibuat. */
+  seq: integer('seq').notNull(),
+  year: integer('year').notNull(),
+  /** Token link invoice. Acak 192 bit, URL-safe. */
+  token: text('token').notNull(),
+  items: jsonb('items').$type<{ label: string; amount: number }[]>().notNull(),
+  paid: integer('paid').notNull().default(0),
+  dueDate: text('due_date'),
+  note: text('note').notNull().default(''),
+  lockUntil: text('lock_until').$type<'none' | 'dp' | 'paid'>().notNull().default('none'),
+  createdAt: createdAt(),
+}, (t) => [
+  uniqueIndex('invoices_gallery_uq').on(t.galleryId),
+  uniqueIndex('invoices_token_uq').on(t.token),
+  uniqueIndex('invoices_studio_seq_uq').on(t.studioId, t.seq),
 ]).enableRLS();

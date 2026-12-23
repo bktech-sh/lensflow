@@ -73,7 +73,7 @@ export function ClientGalleryPage({ token }: { token: string }) {
     queryFn: ({ signal }) => fetchView(token, signal),
     // Selagi foto masih diproses, perbarui berkala supaya foto baru muncul sendiri.
     refetchInterval: (q) => (q.state.data?.status === 'processing' ? 4000 : false),
-    retry: (count, e) => !(e instanceof ApiError && [403, 404, 429].includes(e.status)) && count < 2,
+    retry: (count, e) => !(e instanceof ApiError && [402, 403, 404, 429].includes(e.status)) && count < 2,
   })
 
   useEffect(() => {
@@ -99,6 +99,18 @@ export function ClientGalleryPage({ token }: { token: string }) {
     return (
       <Centered title='Galeri tidak ditemukan'>
         <p className='text-muted-foreground'>Link ini tidak valid atau sudah tidak aktif. Minta link terbaru ke fotografermu.</p>
+      </Centered>
+    )
+  }
+  if (error instanceof ApiError && error.status === 402) {
+    return (
+      <Centered title='Menunggu pembayaran'>
+        <p className='text-muted-foreground'>Galeri fotomu sudah siap. Akan terbuka setelah pembayaran dicatat fotografer.</p>
+        {error.payment && (
+          <Button asChild className='mx-auto mt-2'>
+            <a href={`/i/${encodeURIComponent(error.payment)}`}>Lihat invoice</a>
+          </Button>
+        )}
       </Centered>
     )
   }

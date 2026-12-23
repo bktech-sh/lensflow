@@ -163,6 +163,10 @@ export function memoryStorage(): Storage & { objects: Map<string, { body: Buffer
 export const studioPrefix = (studioId: string) => `studios/${studioId}/`
 export const logoKey = (studioId: string) => `${studioPrefix(studioId)}logo`
 
+/** QRIS studio. Terpisah dari folder logo supaya menghapus logo tidak ikut menghapusnya. */
+export const paymentPrefix = (studioId: string) => `payments/${studioId}/`
+export const qrisKey = (studioId: string) => `${paymentPrefix(studioId)}qris`
+
 /** Semua gambar satu galeri ada di bawah prefix ini. Garis miring di akhir menjaga galeri lain yang awalnya mirip. */
 export const galleryPrefix = (galleryId: string) => `galleries/${galleryId}/`
 

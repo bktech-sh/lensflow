@@ -4,8 +4,11 @@ import { API_BASE, refreshSession } from './refresh'
 
 export class ApiError extends Error {
   readonly status: number
-  constructor(status: number, message: string) {
+  /** Token invoice, bila galeri ditahan menunggu pembayaran. */
+  readonly payment: string | undefined
+  constructor(status: number, message: string, payment?: string) {
     super(message)
+    this.payment = payment
     this.name = 'ApiError'
     this.status = status
   }
@@ -78,13 +81,15 @@ export async function api<S extends z.ZodType | undefined = undefined>(
 
   if (!res.ok) {
     let message = 'Terjadi kesalahan di server.'
+    let payment: string | undefined
     try {
-      const data = (await res.json()) as { error?: unknown }
+      const data = (await res.json()) as { error?: unknown; payment?: unknown }
       if (typeof data.error === 'string') message = data.error
+      if (typeof data.payment === 'string') payment = data.payment
     } catch {
       /* respons bukan JSON */
     }
-    throw new ApiError(res.status, message)
+    throw new ApiError(res.status, message, payment)
   }
   if (res.status === 204) return undefined as never
   const json: unknown = await res.json()

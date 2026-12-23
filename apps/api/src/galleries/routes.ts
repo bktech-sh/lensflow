@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { Hono, type MiddlewareHandler } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { z } from 'zod'
-import { createFolderGalleryRequest, createGalleryRequest, folderPreviewRequest, MAX_PHOTOS, parseFolderLink, PLANS, quotaMessage, retryGalleryRequest, setAccessInput, setGalleryClientInput, type FolderPreview, type GalleryCreated, type StudioUsage } from '@memora/shared'
+import { createFolderGalleryRequest, createGalleryRequest, folderPreviewRequest, MAX_PHOTOS, parseFolderLink, PLANS, quotaMessage, retryGalleryRequest, setAccessInput, setMaxSelectInput, setGalleryClientInput, type FolderPreview, type GalleryCreated, type StudioUsage } from '@memora/shared'
 import type { RateLimiter } from '../auth/rate-limit.js'
 import type { AuthEnv } from '../auth/routes.js'
 import { galleryPrefix, imageKey, sniffImageType, type Storage } from '../storage/index.js'
@@ -174,6 +174,20 @@ export function createGalleryRoutes({ store, processor, storage, authenticate, l
       await store.updateGallery(full.gallery.id, { accessClosedAt: parsed.data.closed ? new Date() : null })
     }
     return c.json({ accessClosed: parsed.data.closed })
+  })
+
+  // Batas pilihan tidak boleh di bawah yang sudah dipilih: klien jadi tidak bisa menyimpan perubahan apa pun.
+  app.patch('/:id/max', async (c) => {
+    const id = idParam.safeParse(c.req.param('id'))
+    const full = id.success ? await store.getForStudio(c.get('auth').studioId, id.data) : null
+    if (!full) return c.json({ error: 'galeri tidak ditemukan' }, 404)
+    const parsed = setMaxSelectInput.safeParse(await c.req.json().catch(() => null))
+    if (!parsed.success) return c.json({ error: 'batas harus bilangan bulat mulai dari 1' }, 400)
+    const { maxSelect } = parsed.data
+    const picked = full.selectedPositions.length
+    if (maxSelect !== null && maxSelect < picked) return c.json({ error: `klien sudah memilih ${picked} foto` }, 409)
+    await store.updateGallery(full.gallery.id, { maxSelect })
+    return c.body(null, 204)
   })
 
   app.patch('/:id/client', async (c) => {

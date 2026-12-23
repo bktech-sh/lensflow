@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { quotaCheck, type PlanId } from '@memora/shared'
-import type { ClientRow, GalleryByToken, GalleryFull, GalleryRow, GalleryStore, GallerySummary, PhotoPatch, PhotoRow } from './store.js'
+import { quotaCheck, type PaymentAccount, type PlanId } from '@memora/shared'
+import type { ClientRow, InvoiceRow, GalleryByToken, GalleryFull, GalleryRow, GalleryStore, GallerySummary, PhotoPatch, PhotoRow } from './store.js'
 
 /** Implementasi di memori, hanya untuk tes. Meniru aturan isolasi studio dari store asli. */
 export function createMemoryGalleryStore() {
@@ -18,6 +18,15 @@ export function createMemoryGalleryStore() {
   const studioNames = new Map<string, string>()
   const studioLogos = new Map<string, string>()
   const studioColors = new Map<string, string>()
+  const invs = new Map<string, InvoiceRow & { studioId: string }>()
+  const payAccounts = new Map<string, PaymentAccount[]>()
+  const qris = new Map<string, string>()
+  const invoiceOf = (galleryId: string): InvoiceRow | null => {
+    const v = invs.get(galleryId)
+    if (!v) return null
+    const { studioId: _s, ...row } = v
+    return row
+  }
   const studioPlans = new Map<string, PlanId>()
   const planOf = (studioId: string): PlanId => studioPlans.get(studioId) ?? 'free'
   const inGallery = (id: string) => [...phs.values()].filter((p) => p.galleryId === id).sort((a, b) => a.position - b.position)
@@ -78,6 +87,39 @@ export function createMemoryGalleryStore() {
       if (color) studioColors.set(studioId, color)
       else studioColors.delete(studioId)
     },
+    async getInvoice(studioId, galleryId) {
+      return invs.get(galleryId)?.studioId === studioId ? invoiceOf(galleryId) : null
+    },
+    async saveInvoice(studioId, galleryId, input, token, now) {
+      const old = invs.get(galleryId)
+      const seq = old?.seq ?? Math.max(0, ...[...invs.values()].filter((v) => v.studioId === studioId).map((v) => v.seq)) + 1
+      invs.set(galleryId, { ...input, studioId, galleryId, seq, year: old?.year ?? now.getUTCFullYear(), token: old?.token ?? token, createdAt: old?.createdAt ?? now })
+      return invoiceOf(galleryId)!
+    },
+    async deleteInvoice(studioId, galleryId) {
+      return invs.get(galleryId)?.studioId === studioId && invs.delete(galleryId)
+    },
+    async getInvoiceByToken(token) {
+      const v = [...invs.values()].find((x) => x.token === token)
+      const g = v ? gals.get(v.galleryId) : undefined
+      if (!v || !g) return null
+      return {
+        invoice: invoiceOf(g.id)!, studioId: g.studioId, title: g.title, galleryToken: g.clientToken, galleryClosed: g.accessClosedAt !== null,
+        clientName: clientOf(g.studioId, g.clientId)?.name ?? null, studioName: studioNames.get(g.studioId) ?? 'Studio',
+        studioLogo: studioLogos.get(g.studioId) ?? null, studioColor: studioColors.get(g.studioId) ?? null,
+        accounts: payAccounts.get(g.studioId) ?? [], qrisVersion: qris.get(g.studioId) ?? null,
+      }
+    },
+    async getPayment(studioId) {
+      return { accounts: payAccounts.get(studioId) ?? [], qris: qris.get(studioId) ?? null }
+    },
+    async setPaymentAccounts(studioId, accounts) {
+      payAccounts.set(studioId, accounts)
+    },
+    async setQris(studioId, version) {
+      if (version) qris.set(studioId, version)
+      else qris.delete(studioId)
+    },
     async getStudioLogo(studioId) {
       return studioLogos.get(studioId) ?? null
     },
@@ -88,7 +130,7 @@ export function createMemoryGalleryStore() {
     async getByClientToken(token): Promise<GalleryByToken | null> {
       const g = [...gals.values()].find((x) => x.clientToken === token)
       if (!g) return null
-      return { gallery: g, studioName: studioNames.get(g.studioId) ?? 'Studio', studioLogo: studioLogos.get(g.studioId) ?? null, studioColor: studioColors.get(g.studioId) ?? null, photos: inGallery(g.id), selectedPositions: [...(picks.get(g.id) ?? [])] }
+      return { gallery: g, studioName: studioNames.get(g.studioId) ?? 'Studio', studioLogo: studioLogos.get(g.studioId) ?? null, studioColor: studioColors.get(g.studioId) ?? null, invoice: invoiceOf(g.id), photos: inGallery(g.id), selectedPositions: [...(picks.get(g.id) ?? [])] }
     },
     async replaceSelection(galleryId, positions, now) {
       const ready = new Set(inGallery(galleryId).filter((p) => p.status === 'ready').map((p) => p.position))
@@ -126,6 +168,7 @@ export function createMemoryGalleryStore() {
       const g = gals.get(galleryId)
       if (!g || g.studioId !== studioId) return false
       gals.delete(galleryId)
+      invs.delete(galleryId)
       for (const [pid, p] of phs) if (p.galleryId === galleryId) phs.delete(pid)
       picks.delete(galleryId)
       return true

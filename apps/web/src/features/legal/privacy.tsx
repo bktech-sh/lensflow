@@ -62,6 +62,12 @@ export function PrivacyPage() {
             tidak mengirim pesan sendiri.
           </p>
           <p>
+            <strong>Invoice:</strong> bila fotografer membuatnya, kami menyimpan rincian tagihan,
+            jumlah yang dicatat sudah dibayar, jatuh tempo, dan catatan, serta info pembayaran dan
+            gambar QRIS studio. Siapa pun yang memegang tautan invoice bisa melihatnya, termasuk nama
+            klien dan info pembayaran studio. Memora tidak memproses atau menerima uang.
+          </p>
+          <p>
             <strong>Pilihan klien:</strong> foto mana yang ditandai, kapan terakhir diubah, dan kapan
             dikirim. Klien tidak membuat akun dan tidak memberi nama atau email. Satu-satunya kunci
             akses klien adalah tautan rahasia yang dikirim fotografer.

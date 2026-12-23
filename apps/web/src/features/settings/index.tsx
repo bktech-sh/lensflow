@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bell, Info, Loader2, LogOut, Store, UserRound, type LucideIcon } from 'lucide-react'
+import { Bell, Info, Loader2, LogOut, Store, UserRound, Wallet, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { notificationSettings } from '@memora/shared'
 import { api } from '@/lib/api'
@@ -22,6 +22,7 @@ import { updateProfile } from '../auth/session'
 import { useUsage } from '../galleries/usage'
 import { ColorField } from './color-field'
 import { LogoField } from './logo-field'
+import { PaymentFields } from './payment-fields'
 import { notificationEmailOf, notificationFormSchema, profileFormSchema, type NotificationForm, type ProfileForm } from './schemas'
 
 /** Satu kelompok pengaturan: ikon, judul, satu kalimat penjelas, isi. */
@@ -253,6 +254,9 @@ export function SettingsPage() {
         </div>
         <div className='grid max-w-2xl gap-4'>
           <ProfileCard />
+          <Section icon={Wallet} title='Pembayaran' hint='Tampil di invoice untuk klien.'>
+            <PaymentFields />
+          </Section>
           <NotificationCard />
           <AccountCard />
         </div>

@@ -1,4 +1,4 @@
-import type { PlanId, ProcessingStatus, QuotaDenial } from '@memora/shared'
+import type { InvoiceInput, PaymentAccount, PlanId, ProcessingStatus, QuotaDenial } from '@memora/shared'
 
 export interface GalleryRow {
   id: string
@@ -54,6 +54,30 @@ export interface GalleryByToken extends GalleryFull {
   /** Versi logo studio; null bila belum ada. */
   studioLogo: string | null
   studioColor: string | null
+  /** Invoice galeri ini, untuk gerbang pembayaran. */
+  invoice: InvoiceRow | null
+}
+
+export interface InvoiceRow extends InvoiceInput {
+  galleryId: string
+  seq: number
+  year: number
+  token: string
+  createdAt: Date
+}
+
+export interface InvoiceByToken {
+  invoice: InvoiceRow
+  studioId: string
+  title: string
+  galleryToken: string
+  galleryClosed: boolean
+  clientName: string | null
+  studioName: string
+  studioLogo: string | null
+  studioColor: string | null
+  accounts: PaymentAccount[]
+  qrisVersion: string | null
 }
 
 export interface NewGallery {
@@ -111,6 +135,15 @@ export interface GalleryStore {
   setStudioLogo(studioId: string, version: string | null): Promise<void>
   getStudioColor(studioId: string): Promise<string | null>
   setStudioColor(studioId: string, color: string | null): Promise<void>
+  getInvoice(studioId: string, galleryId: string): Promise<InvoiceRow | null>
+  /** Membuat atau mengganti invoice galeri. Nomor dan token tetap sama saat diubah. Pemanggil wajib sudah memastikan galeri milik studio ini. */
+  saveInvoice(studioId: string, galleryId: string, input: InvoiceInput, token: string, now: Date): Promise<InvoiceRow>
+  deleteInvoice(studioId: string, galleryId: string): Promise<boolean>
+  /** Dipakai halaman invoice. Token acak 192 bit; tidak ada filter studio. */
+  getInvoiceByToken(token: string): Promise<InvoiceByToken | null>
+  getPayment(studioId: string): Promise<{ accounts: PaymentAccount[]; qris: string | null }>
+  setPaymentAccounts(studioId: string, accounts: PaymentAccount[]): Promise<void>
+  setQris(studioId: string, version: string | null): Promise<void>
   /** Dipakai halaman klien. Token acak 192 bit; tidak ada filter studio. */
   getByClientToken(token: string): Promise<GalleryByToken | null>
   /** Mengganti seluruh pilihan klien. Hanya foto "ready" milik galeri ini yang dihitung. Mengembalikan posisi yang tersimpan. */
@@ -121,7 +154,7 @@ export interface GalleryStore {
   updatePhoto(photoId: string, patch: PhotoPatch): Promise<void>
   /** Mengembalikan foto gagal ke "processing" untuk dicoba lagi. Mengembalikan jumlahnya. */
   requeueFailedPhotos(galleryId: string): Promise<number>
-  updateGallery(galleryId: string, patch: { status?: ProcessingStatus; error?: string | null; accessClosedAt?: Date | null }): Promise<void>
+  updateGallery(galleryId: string, patch: { status?: ProcessingStatus; error?: string | null; accessClosedAt?: Date | null; maxSelect?: number | null }): Promise<void>
   /** Menghapus galeri beserta foto dan pilihannya (cascade). Hanya bila milik studio ini. Mengembalikan false bila tidak ada. */
   deleteGallery(studioId: string, galleryId: string): Promise<boolean>
   listClients(studioId: string): Promise<Array<ClientRow & { galleries: number }>>

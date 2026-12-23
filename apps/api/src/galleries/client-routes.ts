@@ -1,7 +1,7 @@
 import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { z } from 'zod'
-import { clientToken, setSelectionInput, type ClientGalleryView, type SelectionResult } from '@memora/shared'
+import { clientToken, setSelectionInput, type ClientGalleryView, type SelectionResult, invoiceTotal, paymentLocked } from '@memora/shared'
 import type { RateLimiter } from '../auth/rate-limit.js'
 import { imageKey, logoKey, sniffImageType, type Storage } from '../storage/index.js'
 import type { GalleryByToken, GalleryStore } from './store.js'
@@ -75,6 +75,11 @@ export function createClientRoutes({ store, storage, limiter, clientIp, webOrigi
     // Akses ditutup fotografer: semua rute menolak sama, termasuk gambar, pilihan, dan kirim.
     // 403 (bukan 404) supaya halaman klien bisa menjelaskan bahwa link-nya benar tapi sedang ditutup.
     if (g.gallery.accessClosedAt) return c.json({ error: 'akses galeri ditutup', closed: true }, 403)
+    // Tertahan pembayaran: sama ketatnya, hanya pesannya menunjuk ke invoice (token invoice boleh diketahui pemegang link galeri).
+    const inv = g.invoice
+    if (inv && paymentLocked(inv.lockUntil, invoiceTotal(inv.items), inv.paid)) {
+      return c.json({ error: 'menunggu pembayaran', payment: inv.token }, 402)
+    }
     return g
   }
 

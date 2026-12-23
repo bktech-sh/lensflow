@@ -7,6 +7,7 @@ import { createAuthRoutes, requireAuth, type AuthDeps } from './auth/routes.js';
 import { createClientBookRoutes } from './clients/routes.js';
 import { createGalleryRoutes, type GalleryDeps } from './galleries/routes.js';
 import { createClientRoutes, type ClientDeps } from './galleries/client-routes.js';
+import { createInvoiceRoutes, createPublicInvoiceRoutes } from './invoices/routes.js';
 import { createNotificationRoutes, type NotificationRouteDeps } from './notifications/routes.js';
 import { createStudioRoutes } from './studio/routes.js';
 
@@ -40,6 +41,12 @@ export function createApp({ pingDb, webOrigins, auth, galleries, client, notific
   app.route(
     '/api/clients',
     createClientBookRoutes({ store: galleries.store, authenticate: requireAuth({ store: auth.store, jwtKey: auth.jwtKey, ...(auth.now ? { now: auth.now } : {}) }) })
+  );
+
+  app.route('/api/i', createPublicInvoiceRoutes({ store: client.store, storage: client.storage, limiter: client.limiter, clientIp: client.clientIp }));
+  app.route(
+    '/api/invoices',
+    createInvoiceRoutes({ store: galleries.store, ...(auth.now ? { now: auth.now } : {}), authenticate: requireAuth({ store: auth.store, jwtKey: auth.jwtKey, ...(auth.now ? { now: auth.now } : {}) }) })
   );
 
   app.route(

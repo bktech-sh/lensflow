@@ -44,7 +44,7 @@ export function summarize(rows: AdminRows, sizes: StorageSizes | null, quotaByte
         plan: s.plan,
         galleries: own.length,
         photos,
-        bytes: sizes ? own.reduce((n, g) => n + (sizes.get(`galleries/${g.id}`) ?? 0), sizes.get(`studios/${s.id}`) ?? 0) : null,
+        bytes: sizes ? own.reduce((n, g) => n + (sizes.get(`galleries/${g.id}`) ?? 0), (sizes.get(`studios/${s.id}`) ?? 0) + (sizes.get(`payments/${s.id}`) ?? 0)) : null,
         createdAt: s.createdAt.toISOString(),
         nearLimit: s.plan === 'free' && ratio >= 0.66,
       }

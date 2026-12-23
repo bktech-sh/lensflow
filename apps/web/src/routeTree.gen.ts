@@ -20,6 +20,7 @@ import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/
 import { Route as AuthenticatedAdminRouteImport } from './routes/_authenticated/admin'
 import { Route as AuthenticatedClientsRouteImport } from './routes/_authenticated/clients'
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
+import { Route as ITokenRouteImport } from './routes/i.$token'
 import { Route as STokenRouteImport } from './routes/s.$token'
 import { Route as AuthenticatedGalleriesIdRouteImport } from './routes/_authenticated/galleries.$id'
 import { Route as AuthenticatedGalleriesNewRouteImport } from './routes/_authenticated/galleries.new'
@@ -78,6 +79,11 @@ const AuthenticatedSettingsRoute = AuthenticatedSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const ITokenRoute = ITokenRouteImport.update({
+  id: '/i/$token',
+  path: '/i/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const STokenRoute = STokenRouteImport.update({
   id: '/s/$token',
   path: '/s/$token',
@@ -107,6 +113,7 @@ export interface FileRoutesByFullPath {
   '/admin': typeof AuthenticatedAdminRoute
   '/clients': typeof AuthenticatedClientsRoute
   '/settings': typeof AuthenticatedSettingsRoute
+  '/i/$token': typeof ITokenRoute
   '/s/$token': typeof STokenRoute
   '/galleries/$id': typeof AuthenticatedGalleriesIdRoute
   '/galleries/new': typeof AuthenticatedGalleriesNewRoute
@@ -121,6 +128,7 @@ export interface FileRoutesByTo {
   '/admin': typeof AuthenticatedAdminRoute
   '/clients': typeof AuthenticatedClientsRoute
   '/settings': typeof AuthenticatedSettingsRoute
+  '/i/$token': typeof ITokenRoute
   '/s/$token': typeof STokenRoute
   '/': typeof AuthenticatedIndexRoute
   '/galleries/$id': typeof AuthenticatedGalleriesIdRoute
@@ -138,6 +146,7 @@ export interface FileRoutesById {
   '/_authenticated/admin': typeof AuthenticatedAdminRoute
   '/_authenticated/clients': typeof AuthenticatedClientsRoute
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
+  '/i/$token': typeof ITokenRoute
   '/s/$token': typeof STokenRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
   '/_authenticated/galleries/$id': typeof AuthenticatedGalleriesIdRoute
@@ -156,6 +165,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/clients'
     | '/settings'
+    | '/i/$token'
     | '/s/$token'
     | '/galleries/$id'
     | '/galleries/new'
@@ -170,6 +180,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/clients'
     | '/settings'
+    | '/i/$token'
     | '/s/$token'
     | '/'
     | '/galleries/$id'
@@ -186,6 +197,7 @@ export interface FileRouteTypes {
     | '/_authenticated/admin'
     | '/_authenticated/clients'
     | '/_authenticated/settings'
+    | '/i/$token'
     | '/s/$token'
     | '/_authenticated/'
     | '/_authenticated/galleries/$id'
@@ -200,6 +212,7 @@ export interface RootRouteChildren {
   authRegisterRoute: typeof authRegisterRoute
   authSetPasswordRoute: typeof authSetPasswordRoute
   authSignInRoute: typeof authSignInRoute
+  ITokenRoute: typeof ITokenRoute
   STokenRoute: typeof STokenRoute
 }
 
@@ -282,6 +295,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSettingsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/i/$token': {
+      id: '/i/$token'
+      path: '/i/$token'
+      fullPath: '/i/$token'
+      preLoaderRoute: typeof ITokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/s/$token': {
       id: '/s/$token'
       path: '/s/$token'
@@ -335,6 +355,7 @@ const rootRouteChildren: RootRouteChildren = {
   authRegisterRoute: authRegisterRoute,
   authSetPasswordRoute: authSetPasswordRoute,
   authSignInRoute: authSignInRoute,
+  ITokenRoute: ITokenRoute,
   STokenRoute: STokenRoute,
 }
 export const routeTree = rootRouteImport

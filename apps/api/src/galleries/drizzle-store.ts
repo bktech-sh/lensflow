@@ -1,8 +1,8 @@
 import { and, count, eq, inArray, sql } from 'drizzle-orm'
-import { quotaCheck, type PlanId } from '@memora/shared'
+import { paymentAccountsInput, quotaCheck, type PlanId } from '@memora/shared'
 import type { Db } from '../db/client.js'
-import { clients, galleries, photos, selections, studios } from '../db/schema.js'
-import type { GalleryByToken, GalleryFull, GalleryRow, GalleryStore, GallerySummary, PhotoPatch, PhotoRow } from './store.js'
+import { clients, galleries, invoices, photos, selections, studios } from '../db/schema.js'
+import type { GalleryByToken, GalleryFull, InvoiceRow, GalleryRow, GalleryStore, GallerySummary, PhotoPatch, PhotoRow } from './store.js'
 
 const galleryCols = {
   id: galleries.id,
@@ -19,6 +19,26 @@ const galleryCols = {
   accessClosedAt: galleries.accessClosedAt,
   sourceFolderId: galleries.sourceFolderId,
   createdAt: galleries.createdAt,
+}
+/** Kolom payment_info berisi daftar rekening sebagai JSON. Isi yang tidak terbaca dianggap kosong. */
+function parseAccounts(raw: string | null | undefined) {
+  try {
+    return paymentAccountsInput.parse({ accounts: JSON.parse(raw ?? '[]') }).accounts
+  } catch {
+    return []
+  }
+}
+const invoiceCols = {
+  galleryId: invoices.galleryId,
+  seq: invoices.seq,
+  year: invoices.year,
+  token: invoices.token,
+  items: invoices.items,
+  paid: invoices.paid,
+  dueDate: invoices.dueDate,
+  note: invoices.note,
+  lockUntil: invoices.lockUntil,
+  createdAt: invoices.createdAt,
 }
 const clientCols = { id: clients.id, name: clients.name, location: clients.location, whatsapp: clients.whatsapp }
 const photoCols = {
@@ -122,6 +142,66 @@ export function createDrizzleGalleryStore(db: Db): GalleryStore {
       return { plan: (studio?.plan ?? 'free') as PlanId, galleries: g?.n ?? 0, photos: p?.n ?? 0 }
     },
 
+    async getInvoice(studioId, galleryId) {
+      const [row] = await db.select(invoiceCols).from(invoices).where(and(eq(invoices.galleryId, galleryId), eq(invoices.studioId, studioId))).limit(1)
+      return (row as InvoiceRow) ?? null
+    },
+    saveInvoice(studioId, galleryId, input, token, now) {
+      return db.transaction(async (tx) => {
+        // Kunci baris studio supaya dua invoice baru tidak mendapat nomor yang sama.
+        await tx.select({ id: studios.id }).from(studios).where(eq(studios.id, studioId)).for('update')
+        const [updated] = await tx.update(invoices).set(input).where(and(eq(invoices.galleryId, galleryId), eq(invoices.studioId, studioId))).returning(invoiceCols)
+        if (updated) return updated as InvoiceRow
+        const [last] = await tx.select({ n: sql<number>`coalesce(max(${invoices.seq}), 0)::int` }).from(invoices).where(eq(invoices.studioId, studioId))
+        const [created] = await tx
+          .insert(invoices)
+          .values({ ...input, studioId, galleryId, seq: (last?.n ?? 0) + 1, year: now.getUTCFullYear(), token, createdAt: now })
+          .returning(invoiceCols)
+        return created as InvoiceRow
+      })
+    },
+    async deleteInvoice(studioId, galleryId) {
+      const rows = await db.delete(invoices).where(and(eq(invoices.galleryId, galleryId), eq(invoices.studioId, studioId))).returning({ id: invoices.id })
+      return rows.length > 0
+    },
+    async getInvoiceByToken(token) {
+      const [row] = await db
+        .select({
+          ...invoiceCols,
+          studioId: galleries.studioId,
+          title: galleries.title,
+          galleryToken: galleries.clientToken,
+          closedAt: galleries.accessClosedAt,
+          clientName: clients.name,
+          studioName: studios.name,
+          studioLogo: studios.logoVersion,
+          studioColor: studios.brandColor,
+          paymentInfo: studios.paymentInfo,
+          qrisVersion: studios.qrisVersion,
+        })
+        .from(invoices)
+        .innerJoin(galleries, eq(galleries.id, invoices.galleryId))
+        .innerJoin(studios, eq(studios.id, galleries.studioId))
+        .leftJoin(clients, and(eq(clients.id, galleries.clientId), eq(clients.studioId, galleries.studioId)))
+        .where(eq(invoices.token, token))
+        .limit(1)
+      if (!row) return null
+      const { studioId, title, galleryToken, closedAt, clientName, studioName, studioLogo, studioColor, paymentInfo, qrisVersion, ...invoice } = row
+      return {
+        invoice: invoice as InvoiceRow, studioId, title, galleryToken, galleryClosed: closedAt !== null, clientName,
+        studioName, studioLogo, studioColor, accounts: parseAccounts(paymentInfo), qrisVersion,
+      }
+    },
+    async getPayment(studioId) {
+      const [row] = await db.select({ info: studios.paymentInfo, qris: studios.qrisVersion }).from(studios).where(eq(studios.id, studioId)).limit(1)
+      return { accounts: parseAccounts(row?.info), qris: row?.qris ?? null }
+    },
+    async setPaymentAccounts(studioId, accounts) {
+      await db.update(studios).set({ paymentInfo: JSON.stringify(accounts) }).where(eq(studios.id, studioId))
+    },
+    async setQris(studioId, version) {
+      await db.update(studios).set({ qrisVersion: version }).where(eq(studios.id, studioId))
+    },
     async getStudioColor(studioId) {
       const [row] = await db.select({ v: studios.brandColor }).from(studios).where(eq(studios.id, studioId)).limit(1)
       return row?.v ?? null
@@ -148,7 +228,8 @@ export function createDrizzleGalleryStore(db: Db): GalleryStore {
       const { studioName, studioLogo, studioColor, ...gallery } = row
       const rows: PhotoRow[] = await db.select(photoCols).from(photos).where(eq(photos.galleryId, gallery.id)).orderBy(photos.position)
       const picked = await selectedByGallery(eq(galleries.id, gallery.id))
-      return { gallery, studioName, studioLogo, studioColor, photos: rows, selectedPositions: picked.get(gallery.id) ?? [] }
+      const [invoice] = await db.select(invoiceCols).from(invoices).where(eq(invoices.galleryId, gallery.id)).limit(1)
+      return { gallery, studioName, studioLogo, studioColor, invoice: (invoice as InvoiceRow) ?? null, photos: rows, selectedPositions: picked.get(gallery.id) ?? [] }
     },
 
     replaceSelection(galleryId, positions, now) {

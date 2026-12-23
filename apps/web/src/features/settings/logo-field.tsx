@@ -5,24 +5,11 @@ import { toast } from 'sonner'
 import { studioLogo, type StudioLogo } from '@memora/shared'
 import { api, apiBlob } from '@/lib/api'
 import { messageOf } from '@/lib/handle-server-error'
+import { shrinkImage } from '@/lib/shrink-image'
 import { Button } from '@/components/ui/button'
 
 /** Sisi terpanjang logo yang disimpan. Tampil 64 px di galeri klien, jadi ini sudah tajam di layar retina. */
 const LOGO_PX = 256
-
-/** Mengecilkan gambar di browser lalu menjadikannya PNG, supaya transparansi tetap ada dan server tidak perlu mengolah gambar. */
-async function shrink(file: File): Promise<Blob> {
-  const img = await createImageBitmap(file).catch(() => {
-    throw new Error('Berkas itu bukan gambar yang bisa dibaca.')
-  })
-  const scale = Math.min(1, LOGO_PX / Math.max(img.width, img.height))
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.max(1, Math.round(img.width * scale))
-  canvas.height = Math.max(1, Math.round(img.height * scale))
-  canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height)
-  img.close()
-  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Gambar tidak bisa diproses.'))), 'image/png'))
-}
 
 export function LogoField() {
   const qc = useQueryClient()
@@ -52,7 +39,7 @@ export function LogoField() {
     toast.success(message)
   }
   const upload = useMutation({
-    mutationFn: async (file: File) => api('/api/studio/logo', { method: 'PUT', body: await shrink(file), schema: studioLogo }),
+    mutationFn: async (file: File) => api('/api/studio/logo', { method: 'PUT', body: await shrinkImage(file, LOGO_PX), schema: studioLogo }),
     onSuccess: (d) => done(d, 'Logo disimpan.'),
     onError: (e) => toast.error(e instanceof Error ? e.message : messageOf(e)),
   })

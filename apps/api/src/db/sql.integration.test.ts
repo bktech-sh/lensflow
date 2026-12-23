@@ -57,7 +57,7 @@ describe('migrasi', () => {
   it('semua tabel memakai RLS tanpa policy (Data API Supabase menolak semua akses)', async () => {
     const rows = (await db.execute(sql`select c.relname, c.relrowsecurity from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r'`)) as unknown as { rows: Array<{ relname: string; relrowsecurity: boolean }> }
     const tables = rows.rows.filter((r) => !r.relname.startsWith('__'))
-    expect(tables.map((t) => t.relname).sort()).toEqual(['clients', 'galleries', 'invite_codes', 'notifications', 'photos', 'refresh_tokens', 'selections', 'studios', 'users'])
+    expect(tables.map((t) => t.relname).sort()).toEqual(['clients', 'galleries', 'invite_codes', 'invoices', 'notifications', 'photos', 'refresh_tokens', 'selections', 'studios', 'users'])
     for (const t of tables) expect(t.relrowsecurity, t.relname).toBe(true)
     const policies = (await db.execute(sql`select count(*)::int as n from pg_policies`)) as unknown as { rows: Array<{ n: number }> }
     expect(policies.rows[0]!.n).toBe(0)
@@ -703,5 +703,35 @@ describe('AdminSource (SQL asli)', () => {
     expect(Object.keys(r.users[0]!).sort()).toEqual(['createdAt', 'email', 'studioId'])
     expect(Object.keys(r.galleries[0] ?? { id: 1, studioId: 1, status: 1, createdAt: 1, submittedAt: 1 })).not.toContain('clientToken')
     expect(await source.storageSizes()).toBeNull()
+  })
+})
+
+describe('invoice (SQL asli)', () => {
+  const input = { items: [{ label: 'Paket', amount: 1_500_000 }], paid: 0, dueDate: null, note: '', lockUntil: 'dp' as const }
+
+  it('nomor urut per studio, token tetap saat diubah, terisolasi antar studio, ikut terhapus bersama galeri', async () => {
+    const s = createDrizzleGalleryStore(db)
+    const now = new Date('2026-12-22T00:00:00Z')
+    const a1 = await s.insertGallery(studioA, { title: 'A1', maxSelect: null, clientToken: 'inv-a1'.padEnd(32, 'x') }, ['f'])
+    const a2 = await s.insertGallery(studioA, { title: 'A2', maxSelect: null, clientToken: 'inv-a2'.padEnd(32, 'x') }, ['f'])
+    const b1 = await s.insertGallery(studioB, { title: 'B1', maxSelect: null, clientToken: 'inv-b1'.padEnd(32, 'x') }, ['f'])
+
+    const first = await s.saveInvoice(studioA, a1.id, input, 'tok-1'.padEnd(32, 'x'), now)
+    expect([first.seq, (await s.saveInvoice(studioA, a2.id, input, 'tok-2'.padEnd(32, 'x'), now)).seq]).toEqual([1, 2])
+    expect((await s.saveInvoice(studioB, b1.id, input, 'tok-3'.padEnd(32, 'x'), now)).seq).toBe(1)
+
+    const changed = await s.saveInvoice(studioA, a1.id, { ...input, paid: 500_000 }, 'token-lain'.padEnd(32, 'x'), now)
+    expect([changed.seq, changed.token, changed.paid]).toEqual([1, first.token, 500_000])
+
+    expect(await s.getInvoice(studioB, a1.id)).toBeNull()
+    expect(await s.deleteInvoice(studioB, a1.id)).toBe(false)
+    expect((await s.getByClientToken(a1.clientToken))!.invoice).toMatchObject({ paid: 500_000, lockUntil: 'dp' })
+
+    const accounts = [{ bank: 'BCA', number: '123', holder: 'A' }]
+    await s.setPaymentAccounts(studioA, accounts)
+    expect(await s.getInvoiceByToken(first.token)).toMatchObject({ title: 'A1', studioName: 'Studio A', accounts, clientName: null, galleryClosed: false })
+
+    await s.deleteGallery(studioA, a1.id)
+    expect(await s.getInvoiceByToken(first.token)).toBeNull()
   })
 })
