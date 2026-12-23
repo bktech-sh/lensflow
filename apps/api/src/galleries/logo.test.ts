@@ -68,3 +68,26 @@ describe('logo studio', () => {
     expect((await s.view()).logo).toBeNull()
   })
 })
+
+describe('warna tema studio', () => {
+  const put = (s: Awaited<ReturnType<typeof setup>>, color: unknown) =>
+    s.app.request('/api/studio/color', { method: 'PUT', headers: { ...s.auth, 'Content-Type': 'application/json' }, body: JSON.stringify({ color }) })
+
+  it('tersimpan, ikut di galeri klien, dan bisa dikembalikan ke bawaan', async () => {
+    const s = await setup()
+    expect((await s.view()).color).toBeNull()
+
+    expect(studioLogo.parse(await (await put(s, '#1D4ED8')).json()).color).toBe('#1d4ed8')
+    expect((await s.view()).color).toBe('#1d4ed8')
+
+    await put(s, null)
+    expect((await s.view()).color).toBeNull()
+  })
+
+  it('menolak selain kode #rrggbb dan permintaan tanpa login', async () => {
+    const s = await setup()
+    for (const bad of ['biru', '#fff', 'red;}body{display:none', 7]) expect((await put(s, bad)).status).toBe(400)
+    expect((await s.app.request('/api/studio/color', { method: 'PUT', body: '{"color":null}' })).status).toBe(401)
+    expect((await s.view()).color).toBeNull()
+  })
+})

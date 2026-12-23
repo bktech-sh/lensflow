@@ -1,18 +1,18 @@
 import { randomBytes } from 'node:crypto'
 import { Hono, type MiddlewareHandler } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
-import { MAX_LOGO_BYTES, type StudioLogo } from '@memora/shared'
+import { MAX_LOGO_BYTES, studioColorInput, type StudioLogo } from '@memora/shared'
 import type { AuthEnv } from '../auth/routes.js'
 import type { GalleryStore } from '../galleries/store.js'
 import { logoKey, sniffImageType, studioPrefix, type Storage } from '../storage/index.js'
 
 export interface StudioRouteDeps {
-  store: Pick<GalleryStore, 'getStudioLogo' | 'setStudioLogo'>
+  store: Pick<GalleryStore, 'getStudioLogo' | 'setStudioLogo' | 'getStudioColor' | 'setStudioColor'>
   storage: Storage
   authenticate: MiddlewareHandler<AuthEnv>
 }
 
-/** Logo studio. studioId selalu dari pengguna yang login, tidak pernah dari body atau URL. */
+/** Logo dan warna tema studio. studioId selalu dari pengguna yang login, tidak pernah dari body atau URL. */
 export function createStudioRoutes({ store, storage, authenticate }: StudioRouteDeps) {
   const app = new Hono<AuthEnv>()
   app.use('*', authenticate)
@@ -21,9 +21,20 @@ export function createStudioRoutes({ store, storage, authenticate }: StudioRoute
     c.header('Cache-Control', 'no-store')
   })
 
-  const view = async (studioId: string): Promise<StudioLogo> => ({ version: await store.getStudioLogo(studioId) })
+  const view = async (studioId: string): Promise<StudioLogo> => ({
+    version: await store.getStudioLogo(studioId),
+    color: await store.getStudioColor(studioId),
+  })
 
   app.get('/', async (c) => c.json(await view(c.get('auth').studioId)))
+
+  app.put('/color', bodyLimit({ maxSize: 1024 }), async (c) => {
+    const body = studioColorInput.safeParse(await c.req.json().catch(() => null))
+    if (!body.success) return c.json({ error: 'warna harus berupa kode #rrggbb' }, 400)
+    const { studioId } = c.get('auth')
+    await store.setStudioColor(studioId, body.data.color)
+    return c.json(await view(studioId))
+  })
 
   app.get('/logo', async (c) => {
     const { studioId } = c.get('auth')

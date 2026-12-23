@@ -122,6 +122,13 @@ export function createDrizzleGalleryStore(db: Db): GalleryStore {
       return { plan: (studio?.plan ?? 'free') as PlanId, galleries: g?.n ?? 0, photos: p?.n ?? 0 }
     },
 
+    async getStudioColor(studioId) {
+      const [row] = await db.select({ v: studios.brandColor }).from(studios).where(eq(studios.id, studioId)).limit(1)
+      return row?.v ?? null
+    },
+    async setStudioColor(studioId, color) {
+      await db.update(studios).set({ brandColor: color }).where(eq(studios.id, studioId))
+    },
     async getStudioLogo(studioId) {
       const [row] = await db.select({ v: studios.logoVersion }).from(studios).where(eq(studios.id, studioId)).limit(1)
       return row?.v ?? null
@@ -132,16 +139,16 @@ export function createDrizzleGalleryStore(db: Db): GalleryStore {
 
     async getByClientToken(token): Promise<GalleryByToken | null> {
       const [row] = await db
-        .select({ ...galleryCols, studioName: studios.name, studioLogo: studios.logoVersion })
+        .select({ ...galleryCols, studioName: studios.name, studioLogo: studios.logoVersion, studioColor: studios.brandColor })
         .from(galleries)
         .innerJoin(studios, eq(studios.id, galleries.studioId))
         .where(eq(galleries.clientToken, token))
         .limit(1)
       if (!row) return null
-      const { studioName, studioLogo, ...gallery } = row
+      const { studioName, studioLogo, studioColor, ...gallery } = row
       const rows: PhotoRow[] = await db.select(photoCols).from(photos).where(eq(photos.galleryId, gallery.id)).orderBy(photos.position)
       const picked = await selectedByGallery(eq(galleries.id, gallery.id))
-      return { gallery, studioName, studioLogo, photos: rows, selectedPositions: picked.get(gallery.id) ?? [] }
+      return { gallery, studioName, studioLogo, studioColor, photos: rows, selectedPositions: picked.get(gallery.id) ?? [] }
     },
 
     replaceSelection(galleryId, positions, now) {

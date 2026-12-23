@@ -22,6 +22,8 @@ export const studios = pgTable('studios', {
   plan: studioPlan('plan').notNull().default('free'),
   /** Versi logo studio. Null bila belum unggah. Berkasnya di storage, versi dipakai agar cache browser ikut berganti. */
   logoVersion: text('logo_version'),
+  /** Warna tema pilihan studio (#rrggbb); null = warna Memora. */
+  brandColor: text('brand_color'),
   createdAt: createdAt(),
 }, (t) => [uniqueIndex('studios_slug_uq').on(t.slug)]).enableRLS();
 

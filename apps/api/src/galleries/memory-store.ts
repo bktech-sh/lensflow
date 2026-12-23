@@ -17,6 +17,7 @@ export function createMemoryGalleryStore() {
   }
   const studioNames = new Map<string, string>()
   const studioLogos = new Map<string, string>()
+  const studioColors = new Map<string, string>()
   const studioPlans = new Map<string, PlanId>()
   const planOf = (studioId: string): PlanId => studioPlans.get(studioId) ?? 'free'
   const inGallery = (id: string) => [...phs.values()].filter((p) => p.galleryId === id).sort((a, b) => a.position - b.position)
@@ -70,6 +71,13 @@ export function createMemoryGalleryStore() {
       const ids = new Set(mine.map((g) => g.id))
       return { plan: planOf(studioId), galleries: mine.length, photos: [...phs.values()].filter((p) => ids.has(p.galleryId)).length }
     },
+    async getStudioColor(studioId) {
+      return studioColors.get(studioId) ?? null
+    },
+    async setStudioColor(studioId, color) {
+      if (color) studioColors.set(studioId, color)
+      else studioColors.delete(studioId)
+    },
     async getStudioLogo(studioId) {
       return studioLogos.get(studioId) ?? null
     },
@@ -80,7 +88,7 @@ export function createMemoryGalleryStore() {
     async getByClientToken(token): Promise<GalleryByToken | null> {
       const g = [...gals.values()].find((x) => x.clientToken === token)
       if (!g) return null
-      return { gallery: g, studioName: studioNames.get(g.studioId) ?? 'Studio', studioLogo: studioLogos.get(g.studioId) ?? null, photos: inGallery(g.id), selectedPositions: [...(picks.get(g.id) ?? [])] }
+      return { gallery: g, studioName: studioNames.get(g.studioId) ?? 'Studio', studioLogo: studioLogos.get(g.studioId) ?? null, studioColor: studioColors.get(g.studioId) ?? null, photos: inGallery(g.id), selectedPositions: [...(picks.get(g.id) ?? [])] }
     },
     async replaceSelection(galleryId, positions, now) {
       const ready = new Set(inGallery(galleryId).filter((p) => p.status === 'ready').map((p) => p.position))

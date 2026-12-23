@@ -57,6 +57,13 @@
       "when": 1798004163893,
       "tag": "0007_flippant_spectrum",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798009405263,
+      "tag": "0008_windy_red_wolf",
+      "breakpoints": true
     }
   ]
 }

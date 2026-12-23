@@ -20,6 +20,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { updateProfile } from '../auth/session'
 import { useUsage } from '../galleries/usage'
+import { ColorField } from './color-field'
 import { LogoField } from './logo-field'
 import { notificationEmailOf, notificationFormSchema, profileFormSchema, type NotificationForm, type ProfileForm } from './schemas'
 
@@ -63,6 +64,9 @@ function ProfileCard() {
     <Section icon={Store} title='Studio' hint={`Klien melihat nama "${studio || '…'}" di galeri.`}>
       <div className='mb-4 border-b pb-4'>
         <LogoField />
+      </div>
+      <div className='mb-4 border-b pb-4'>
+        <ColorField />
       </div>
       <Form {...form}>
         <form onSubmit={form.handleSubmit((d) => save.mutate(d))} className='grid gap-4' noValidate>

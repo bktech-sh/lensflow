@@ -29,6 +29,7 @@ export function toClientView(g: GalleryByToken): ClientGalleryView {
     title: gallery.title,
     studio: studioName,
     logo: g.studioLogo,
+    color: g.studioColor,
     status: gallery.status,
     progress: {
       total: photos.length,

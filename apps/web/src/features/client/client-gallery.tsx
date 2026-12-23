@@ -6,6 +6,7 @@ import type { ClientGalleryView } from '@memora/shared'
 import { ApiError } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { Logo } from '@/assets/logo'
+import { BrandTheme } from '@/components/brand-theme'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { fetchView, imageUrl, logoUrl } from './client-api'
@@ -191,6 +192,7 @@ function Gallery({ token, view }: { token: string; view: ClientGalleryView }) {
 
   return (
     <div className={cn('min-h-svh', view.photos.length > 0 ? 'pb-40' : 'pb-28')}>
+      <BrandTheme color={view.color} />
       <BrandBar />
       <header className='mx-auto flex max-w-6xl items-center gap-4 px-4 py-6'>
         <StudioMark name={view.studio} logo={view.logo ? logoUrl(token, view.logo) : undefined} />

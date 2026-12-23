@@ -53,6 +53,7 @@ export interface GalleryByToken extends GalleryFull {
   studioName: string
   /** Versi logo studio; null bila belum ada. */
   studioLogo: string | null
+  studioColor: string | null
 }
 
 export interface NewGallery {
@@ -108,6 +109,8 @@ export interface GalleryStore {
   usageForStudio(studioId: string): Promise<{ plan: PlanId; galleries: number; photos: number }>
   getStudioLogo(studioId: string): Promise<string | null>
   setStudioLogo(studioId: string, version: string | null): Promise<void>
+  getStudioColor(studioId: string): Promise<string | null>
+  setStudioColor(studioId: string, color: string | null): Promise<void>
   /** Dipakai halaman klien. Token acak 192 bit; tidak ada filter studio. */
   getByClientToken(token: string): Promise<GalleryByToken | null>
   /** Mengganti seluruh pilihan klien. Hanya foto "ready" milik galeri ini yang dihitung. Mengembalikan posisi yang tersimpan. */

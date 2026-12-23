@@ -39,6 +39,8 @@ export const clientGalleryView = z.object({
   studio: z.string(),
   /** Versi logo studio; null bila belum ada. Default: API lama belum mengirimnya. */
   logo: z.string().nullable().default(null),
+  /** Warna tema studio (#rrggbb); null = warna Memora. */
+  color: z.string().nullable().default(null),
   status: processingStatus,
   progress: z.object({ total: z.number(), ready: z.number(), failed: z.number() }),
   maxSelect: z.number().nullable(),
@@ -51,8 +53,15 @@ export type ClientGalleryView = z.infer<typeof clientGalleryView>;
 
 /** Batas ukuran berkas logo studio yang diterima server. Web mengecilkan gambar dulu sebelum mengirim. */
 export const MAX_LOGO_BYTES = 500 * 1024;
-export const studioLogo = z.object({ version: z.string().nullable() });
+export const studioLogo = z.object({ version: z.string().nullable(), color: z.string().nullable().default(null) });
 export type StudioLogo = z.infer<typeof studioLogo>;
+export const studioColorInput = z.object({
+  color: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/)
+    .transform((v) => v.toLowerCase())
+    .nullable(),
+});
 
 export * from './auth';
 export * from './plans';
