@@ -233,10 +233,7 @@ function Detail({ g }: { g: GalleryDetail }) {
       <div className='grid grid-cols-1 items-start gap-6 @4xl/content:grid-cols-[minmax(0,1fr)_22rem] @4xl/content:grid-rows-[auto_1fr]'>
         <div className='grid min-w-0 grid-cols-1 gap-4 @4xl/content:col-start-2 @4xl/content:row-start-1'>
       <section className={cn(panel, 'grid gap-3 p-4')}>
-          <div>
-            <h3 className='font-serif text-xl font-semibold'>Link untuk klien</h3>
-            <p className='text-sm text-muted-foreground'>Kirim setelah pembayaran beres. Siapa pun yang memegang link ini bisa melihat dan memilih foto.</p>
-          </div>
+          <h3 className='font-serif text-xl font-semibold'>Link untuk klien</h3>
           <ClientSelect value={g.client?.id ?? null} onChange={(v) => assign.mutate(v)} disabled={assign.isPending} />
           <div className='flex items-center justify-between gap-4 rounded-md border p-3'>
             <div>
@@ -245,8 +242,8 @@ function Detail({ g }: { g: GalleryDetail }) {
               </label>
               <p className='text-sm text-muted-foreground'>
                 {g.accessClosed
-                  ? 'Link menampilkan pesan "galeri ditutup". Pilihan klien tetap tersimpan.'
-                  : 'Klien dengan link ini bisa melihat dan memilih foto. Tutup bila pembayaran belum beres.'}
+                  ? 'Klien tidak bisa membuka galeri.'
+                  : 'Tutup bila belum lunas.'}
               </p>
             </div>
             <Switch id='access' checked={!g.accessClosed} disabled={access.isPending} onCheckedChange={(open) => access.mutate(!open)} aria-label='Akses klien terbuka' />
@@ -282,7 +279,7 @@ function Detail({ g }: { g: GalleryDetail }) {
               />
               <div className='flex flex-wrap items-center gap-2'>
                 <CopyButton text={names} label='Salin nama file' done={`${picked.length} nama file disalin`} />
-                <span className='text-sm text-muted-foreground'>Tempel di pencarian nama file Lightroom.</span>
+                <span className='text-sm text-muted-foreground'>Tempel di pencarian Lightroom.</span>
               </div>
             </>
           )}
@@ -326,7 +323,7 @@ function Detail({ g }: { g: GalleryDetail }) {
             <p className='text-sm text-muted-foreground'>
               {g.status === 'processing'
                 ? 'Tunggu sampai foto selesai diproses.'
-                : 'Menghapus preview, pilihan klien, dan link klien secara permanen. Foto asli di Google Drive tidak ikut terhapus.'}
+                : 'Permanen. Foto asli di Drive tetap aman.'}
             </p>
           </div>
           <Button variant='outline' className='text-destructive hover:text-destructive' disabled={g.status === 'processing'} onClick={() => setConfirmDelete(true)}>
