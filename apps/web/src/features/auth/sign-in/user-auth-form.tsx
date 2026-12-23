@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { PasswordInput } from '@/components/password-input'
+import { useAuthOptions } from '../options'
 import { loginWithGoogle, loginWithPassword } from '../session'
 import { GoogleSignInButton } from './google-sign-in-button'
 
@@ -19,11 +20,16 @@ const formSchema = z.object({
   password: z.string().min(1, 'Masukkan kata sandi.'),
 })
 
-function explain(e: unknown, google: boolean): string {
+/** Halaman masuk hanya untuk akun yang sudah ada. Bila daftar terbuka, orang baru diarahkan ke Daftar, bukan ke admin. */
+export function explainSignIn(e: unknown, google: boolean, openSignup = false): string {
   if (e instanceof ApiError) {
     if (e.status === 0) return e.message
     if (e.status === 429) return 'Terlalu banyak percobaan. Coba lagi beberapa menit lagi.'
-    if (google && e.status === 403) return 'Akun Google ini belum terdaftar. Hubungi admin Memora.'
+    if (google && e.status === 403) {
+      return openSignup
+        ? 'Akun Google ini belum punya akun Memora. Tekan Daftar di bawah untuk membuat akun.'
+        : 'Akun Google ini belum terdaftar. Hubungi admin Memora.'
+    }
     if (e.status === 401) return google ? 'Login Google gagal diverifikasi. Coba lagi.' : 'Email atau kata sandi salah.'
   }
   return 'Gagal masuk. Coba lagi.'
@@ -33,6 +39,7 @@ export function UserAuthForm({ redirectTo, className }: { redirectTo?: string; c
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const navigate = useNavigate()
+  const { openSignup } = useAuthOptions()
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
     defaultValues: { email: '', password: '' },
@@ -47,7 +54,7 @@ export function UserAuthForm({ redirectTo, className }: { redirectTo?: string; c
       await action()
       await finish()
     } catch (e) {
-      setError(explain(e, google))
+      setError(explainSignIn(e, google, openSignup))
       setBusy(false)
     }
   }
