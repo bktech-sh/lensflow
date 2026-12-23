@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { authSession, authUser, type ChangePasswordInput, type GoogleLoginInput, type GoogleSignupInput, type LoginInput, type RegisterInput, type UpdateProfileInput } from '@memora/shared'
+import { authSession, authUser, type ChangePasswordInput, type GoogleLoginInput, type GoogleSignupInput, type UpdateProfileInput } from '@memora/shared'
 import { api } from '@/lib/api'
 import { cancelRefresh, refreshSession } from '@/lib/refresh'
 import { useAuthStore } from '@/stores/auth-store'
@@ -10,8 +10,6 @@ async function start(path: string, body?: unknown) {
   return session
 }
 
-export const loginWithPassword = (input: LoginInput) => start('/api/auth/login', input)
-export const register = (input: RegisterInput) => start('/api/auth/register', input)
 export const signupWithGoogle = (input: GoogleSignupInput) => start('/api/auth/google/signup', input)
 export const loginWithGoogle = (input: GoogleLoginInput) => start('/api/auth/google', input)
 

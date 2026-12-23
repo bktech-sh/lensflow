@@ -10,7 +10,7 @@ export function explainGoogleSignup(e: unknown): string {
   if (e instanceof ApiError) {
     if (e.status === 0) return e.message
     if (e.status === 429) return 'Terlalu banyak percobaan. Coba lagi beberapa menit lagi.'
-    if (e.status === 403) return 'Pendaftaran terbuka sedang ditutup. Minta kode undangan ke admin Memora.'
+    if (e.status === 403) return 'Pendaftaran sedang ditutup. Hubungi admin Memora.'
     if (e.status === 409) return 'Email Google ini sudah terdaftar dengan akun lain. Coba masuk.'
     if (e.status === 401) return 'Login Google gagal diverifikasi. Coba lagi.'
   }
