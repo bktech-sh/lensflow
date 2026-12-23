@@ -25,6 +25,7 @@ export function createMemoryGalleryStore() {
             total: ps.length,
             ready: ps.filter((p) => p.status === 'ready').length,
             failed: ps.filter((p) => p.status === 'failed').length,
+            cover: ps.filter((p) => p.status === 'ready').sort((a, b) => a.position - b.position)[0]?.position ?? null,
             selectedPositions: [...(picks.get(g.id) ?? [])],
           }
         })

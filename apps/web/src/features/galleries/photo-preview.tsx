@@ -30,10 +30,10 @@ export function PhotoPreview({ galleryId, photos, selectedCount }: { galleryId: 
     <div className='grid gap-3'>
       {selectedCount > 0 && (
         <div className='flex gap-2' role='group' aria-label='Filter foto'>
-          <Button type='button' size='sm' variant={onlyPicked ? 'outline' : 'default'} aria-pressed={!onlyPicked} onClick={() => setOnlyPicked(false)}>
+          <Button type='button' size='sm' className='rounded-full' variant={onlyPicked ? 'outline' : 'default'} aria-pressed={!onlyPicked} onClick={() => setOnlyPicked(false)}>
             Semua ({ready.length})
           </Button>
-          <Button type='button' size='sm' variant={onlyPicked ? 'default' : 'outline'} aria-pressed={onlyPicked} onClick={() => setOnlyPicked(true)}>
+          <Button type='button' size='sm' className='rounded-full' variant={onlyPicked ? 'default' : 'outline'} aria-pressed={onlyPicked} onClick={() => setOnlyPicked(true)}>
             <Heart className='size-3.5' /> Dipilih klien ({selectedCount})
           </Button>
         </div>
@@ -42,13 +42,13 @@ export function PhotoPreview({ galleryId, photos, selectedCount }: { galleryId: 
       {shown.length === 0 ? (
         <p className='text-sm text-muted-foreground'>Belum ada foto yang dipilih klien.</p>
       ) : (
-        <ul className='grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5'>
+        <ul className='grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-2'>
           {shown.map((p, i) => (
             <li key={p.position}>
               <button
                 type='button'
                 onClick={() => setOpen(i)}
-                className='group relative block aspect-square w-full overflow-hidden rounded-md border focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
+                className='group relative block aspect-square w-full overflow-hidden rounded-lg border focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
                 aria-label={`Perbesar ${label(p)}${p.selected ? ', dipilih klien' : ''}`}
                 title={label(p)}
               >

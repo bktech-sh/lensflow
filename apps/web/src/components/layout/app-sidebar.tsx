@@ -33,7 +33,7 @@ export function AppSidebar() {
           <SidebarMenuItem>
             <SidebarMenuButton size='lg' asChild className='hover:bg-transparent active:bg-transparent'>
               <Link to='/' onClick={() => setOpenMobile(false)}>
-                <Logo className='size-8 shrink-0' />
+                <Logo className='size-7! shrink-0' />
                 <span className='truncate font-serif text-xl font-semibold tracking-tight'>Memora</span>
               </Link>
             </SidebarMenuButton>
@@ -46,7 +46,7 @@ export function AppSidebar() {
           <SidebarMenu>
             {nav.map((item) => (
               <SidebarMenuItem key={item.title}>
-                <SidebarMenuButton asChild tooltip={item.title}>
+                <SidebarMenuButton asChild tooltip={item.title} className='h-10 rounded-lg [&.active]:bg-sidebar-accent [&.active]:font-semibold'>
                   <Link to={item.to} activeOptions={{ exact: true }} onClick={() => setOpenMobile(false)}>
                     <item.icon />
                     <span>{item.title}</span>

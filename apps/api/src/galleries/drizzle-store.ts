@@ -53,6 +53,7 @@ export function createDrizzleGalleryStore(db: Db): GalleryStore {
           total: sql<number>`count(*)`.mapWith(Number),
           ready: sql<number>`count(*) filter (where ${photos.status} = 'ready')`.mapWith(Number),
           failed: sql<number>`count(*) filter (where ${photos.status} = 'failed')`.mapWith(Number),
+          cover: sql<number | null>`min(${photos.position}) filter (where ${photos.status} = 'ready')`,
         })
         .from(photos)
         .innerJoin(galleries, eq(galleries.id, photos.galleryId))
@@ -62,7 +63,7 @@ export function createDrizzleGalleryStore(db: Db): GalleryStore {
       const picked = await selectedByGallery(eq(galleries.studioId, studioId))
       return rows.map((g): GallerySummary => {
         const c = byId.get(g.id)
-        return { ...g, total: c?.total ?? 0, ready: c?.ready ?? 0, failed: c?.failed ?? 0, selectedPositions: picked.get(g.id) ?? [] }
+        return { ...g, total: c?.total ?? 0, ready: c?.ready ?? 0, failed: c?.failed ?? 0, cover: c?.cover ?? null, selectedPositions: picked.get(g.id) ?? [] }
       })
     },
 

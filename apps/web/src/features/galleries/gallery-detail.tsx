@@ -15,9 +15,11 @@ import { ThemeSwitch } from '@/components/theme-switch'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import { cn } from '@/lib/utils'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Cover, panel } from './dashboard'
 import { PhotoPreview } from './photo-preview'
 import { clientUrl, selectedFileNames, selectionSummary, whatsappUrl } from './share'
 
@@ -80,9 +82,9 @@ export function GalleryDetailPage({ id }: { id: string }) {
         </Link>
 
         {isPending && (
-          <div className='grid max-w-3xl gap-4' aria-busy>
-            <Skeleton className='h-8 w-64' />
-            <Skeleton className='h-32 w-full' />
+          <div className='grid gap-4' aria-busy>
+            <Skeleton className='h-52 w-full rounded-xl' />
+            <Skeleton className='h-24 w-full' />
             <Skeleton className='h-48 w-full' />
           </div>
         )}
@@ -164,16 +166,44 @@ function Detail({ g }: { g: GalleryDetail }) {
     onError: (e) => toast.error(messageOf(e)),
   })
 
+  const cover = g.photos.filter((p) => p.status === 'ready').sort((a, b) => a.position - b.position)[0]?.position ?? null
+  const facts: Array<[string, string]> = [
+    ['Foto siap', `${g.progress.ready}/${g.progress.total}`],
+    ['Dipilih klien', String(picked.length)],
+    ['Batas pilihan', g.maxSelect === null ? 'Bebas' : String(g.maxSelect)],
+    ['Akses klien', g.accessClosed ? 'Ditutup' : 'Terbuka'],
+  ]
+
   const pct = g.progress.total ? Math.round(((g.progress.ready + g.progress.failed) / g.progress.total) * 100) : 0
 
   return (
-    <div className='grid max-w-3xl gap-6'>
-      <div className='flex flex-wrap items-center gap-3'>
-        <h2 className='text-2xl font-semibold tracking-tight'>{g.title}</h2>
-        <Badge variant='outline' className={`border-0 ${STATUS[g.status].className}`}>
-          {STATUS[g.status].label}
-        </Badge>
-      </div>
+    <div className='grid gap-6'>
+      <section className='relative isolate flex min-h-52 items-end overflow-hidden rounded-xl bg-[#3f1730] p-5 text-white sm:p-7'>
+        {cover !== null && <Cover g={{ id: g.id, cover }} size='full' className='absolute inset-0 -z-20 size-full' />}
+        <div className='absolute inset-0 -z-10 bg-linear-to-r from-[#2e0f21] via-[#3f1730]/85 to-[#3f1730]/30' />
+        <div className='flex w-full flex-wrap items-end justify-between gap-4'>
+          <div className='min-w-0'>
+            <Badge variant='outline' className='border-white/50 text-white'>
+              {STATUS[g.status].label}
+            </Badge>
+            <h2 className='mt-2 font-serif text-3xl leading-tight font-semibold text-balance break-words sm:text-4xl'>{g.title}</h2>
+          </div>
+          <Button asChild variant='outline' className='rounded-full border-white/60 bg-transparent text-white hover:bg-white/15 hover:text-white dark:bg-transparent'>
+            <a href={link} target='_blank' rel='noopener noreferrer'>
+              <ExternalLink /> Lihat sebagai klien
+            </a>
+          </Button>
+        </div>
+      </section>
+
+      <dl className='grid grid-cols-2 gap-3 @3xl/content:grid-cols-4'>
+        {facts.map(([label, value]) => (
+          <div key={label} className={cn(panel, 'p-4')}>
+            <dt className='text-sm text-muted-foreground'>{label}</dt>
+            <dd className='font-serif text-3xl font-semibold tabular-nums lining-nums'>{value}</dd>
+          </div>
+        ))}
+      </dl>
 
       {g.status === 'processing' && (
         <div role='status' className='grid gap-2 rounded-lg border bg-muted/40 p-4 text-sm'>
@@ -188,10 +218,12 @@ function Detail({ g }: { g: GalleryDetail }) {
       )}
       {g.status === 'failed' && g.error && <p className='rounded-lg border border-destructive/40 p-4 text-sm text-destructive'>{g.error}</p>}
 
-      <Card>
-        <CardContent className='grid gap-3 py-5'>
+      {/* Sempit: link dan pilihan dulu, hapus paling bawah. Lebar: keduanya pindah ke kolom kanan. */}
+      <div className='grid grid-cols-1 items-start gap-6 @4xl/content:grid-cols-[minmax(0,1fr)_22rem] @4xl/content:grid-rows-[auto_1fr]'>
+        <div className='grid min-w-0 grid-cols-1 gap-4 @4xl/content:col-start-2 @4xl/content:row-start-1'>
+      <section className={cn(panel, 'grid gap-3 p-4')}>
           <div>
-            <h3 className='font-medium'>Link untuk klien</h3>
+            <h3 className='font-serif text-xl font-semibold'>Link untuk klien</h3>
             <p className='text-sm text-muted-foreground'>Kirim setelah pembayaran beres. Siapa pun yang memegang link ini bisa melihat dan memilih foto.</p>
           </div>
           <div className='flex items-center justify-between gap-4 rounded-md border p-3'>
@@ -215,19 +247,12 @@ function Detail({ g }: { g: GalleryDetail }) {
                 <MessageCircle /> Kirim lewat WhatsApp
               </a>
             </Button>
-            <Button asChild variant='outline' size='sm'>
-              <a href={link} target='_blank' rel='noopener noreferrer'>
-                <ExternalLink /> Lihat sebagai klien
-              </a>
-            </Button>
           </div>
-        </CardContent>
-      </Card>
+      </section>
 
-      <Card>
-        <CardContent className='grid gap-3 py-5'>
+      <section className={cn(panel, 'grid gap-3 p-4')}>
           <div>
-            <h3 className='font-medium'>Pilihan klien</h3>
+            <h3 className='font-serif text-xl font-semibold'>Pilihan klien</h3>
             <p className='text-sm text-muted-foreground' role='status'>
               {selectionSummary(g, picked.length)}
               {g.maxSelect !== null && ` Batas ${g.maxSelect} foto.`}
@@ -249,14 +274,13 @@ function Detail({ g }: { g: GalleryDetail }) {
               </div>
             </>
           )}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardContent className='grid gap-3 py-5'>
+      </section>
+        </div>
+        <div className='min-w-0 @4xl/content:col-start-1 @4xl/content:row-span-2 @4xl/content:row-start-1'>
+      <section className={cn(panel, 'grid content-start gap-4 p-4 sm:p-5')}>
           <div className='flex flex-wrap items-center justify-between gap-2'>
             <div>
-              <h3 className='font-medium'>Foto</h3>
+              <h3 className='font-serif text-xl font-semibold'>Foto</h3>
               <p className='text-sm tabular-nums text-muted-foreground'>
                 {g.progress.ready} siap dari {g.progress.total}
                 {g.progress.failed > 0 && <span className='text-destructive'>, {g.progress.failed} gagal</span>}
@@ -281,13 +305,12 @@ function Detail({ g }: { g: GalleryDetail }) {
               {failed.length > 20 && <li className='text-muted-foreground'>dan {failed.length - 20} lainnya</li>}
             </ul>
           )}
-        </CardContent>
-      </Card>
-
-      <Card className='border-destructive/30'>
-        <CardContent className='flex flex-wrap items-center justify-between gap-3 py-5'>
+      </section>
+        </div>
+        <div className='min-w-0 @4xl/content:col-start-2 @4xl/content:row-start-2'>
+      <section className={cn(panel, 'grid gap-3 border-destructive/30 p-4')}>
           <div>
-            <h3 className='font-medium'>Hapus galeri</h3>
+            <h3 className='font-serif text-xl font-semibold'>Hapus galeri</h3>
             <p className='text-sm text-muted-foreground'>
               {g.status === 'processing'
                 ? 'Tunggu sampai foto selesai diproses.'
@@ -297,8 +320,9 @@ function Detail({ g }: { g: GalleryDetail }) {
           <Button variant='outline' className='text-destructive hover:text-destructive' disabled={g.status === 'processing'} onClick={() => setConfirmDelete(true)}>
             <Trash2 /> Hapus galeri
           </Button>
-        </CardContent>
-      </Card>
+      </section>
+        </div>
+      </div>
 
       <ConfirmDialog
         open={confirmDelete}

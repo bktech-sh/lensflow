@@ -32,6 +32,8 @@ export interface GallerySummary extends GalleryRow {
   total: number
   ready: number
   failed: number
+  /** Posisi foto siap pertama, atau null. */
+  cover: number | null
   selectedPositions: number[]
 }
 

@@ -1,42 +1,55 @@
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { Plus } from 'lucide-react'
-import { galleryListItem, type GalleryListItem } from '@memora/shared'
+import { Plus, Search } from 'lucide-react'
+import { galleryListItem } from '@memora/shared'
 import { z } from 'zod'
 import { api } from '@/lib/api'
 import { messageOf } from '@/lib/handle-server-error'
+import { useAuthStore } from '@/stores/auth-store'
 import { Header } from '@/components/layout/header'
 import { Main } from '@/components/layout/main'
 import { ThemeSwitch } from '@/components/theme-switch'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { UsageNote } from './usage'
-
-const STATUS = {
-  processing: { label: 'Diproses', className: 'bg-warning/15 text-warning' },
-  ready: { label: 'Siap', className: 'bg-success/15 text-success' },
-  failed: { label: 'Gagal', className: 'bg-destructive/15 text-destructive' },
-} as const
-
-const dateFmt = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium' })
-
-function selectionLabel(g: GalleryListItem) {
-  if (!g.submittedAt) return g.selectedCount > 0 ? `${g.selectedCount} dipilih (belum dikirim)` : 'Belum ada'
-  return g.changedSinceSubmit ? `${g.selectedCount} dipilih (diubah setelah kirim)` : `${g.selectedCount} dikirim`
-}
+import { NewGalleryButton, Quota } from './dashboard'
+import { GalleryRow } from './gallery-row'
+import { firstTab, greeting, inTab, TABS, type TabId } from './summary'
+import { UsageNote, useUsage } from './usage'
 
 export function GalleriesPage() {
   const { data, error, isPending, refetch } = useQuery({
     queryKey: ['galleries'],
     queryFn: () => api('/api/galleries', { schema: z.array(galleryListItem) }),
   })
+  const usage = useUsage()
+  const name = useAuthStore((s) => s.user?.name)
+  const [query, setQuery] = useState('')
+
+  const [picked, setPicked] = useState<TabId | null>(null)
+
+  const needle = query.trim().toLowerCase()
+  const tab = picked ?? firstTab(data ?? [])
+  // Pencarian melihat semua galeri, apa pun tab yang sedang dibuka.
+  const shown = data?.filter((g) => (needle ? g.title.toLowerCase().includes(needle) : inTab(g, tab))) ?? []
+  const limited = usage.data && (usage.data.limits.maxPhotos !== null || usage.data.limits.maxGalleries !== null)
 
   return (
     <>
       <Header fixed>
+        <div className='relative w-full max-w-sm'>
+          <Search className='pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground' aria-hidden />
+          <Input
+            type='search'
+            aria-label='Cari galeri'
+            placeholder='Cari judul galeri…'
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            className='rounded-full bg-card ps-9'
+          />
+        </div>
         <div className='ms-auto flex items-center gap-2'>
           <ThemeSwitch />
         </div>
@@ -44,21 +57,19 @@ export function GalleriesPage() {
       <Main>
         <div className='mb-6 flex flex-wrap items-end justify-between gap-3'>
           <div>
-            <h2 className='text-2xl font-semibold tracking-tight'>Galeri</h2>
-            <p className='text-muted-foreground'>Galeri foto yang kamu bagikan ke klien, dan pilihan mereka.</p>
+            <h2 className='font-serif text-3xl font-semibold tracking-tight sm:text-4xl'>
+              {greeting(new Date().getHours())}
+              {name ? `, ${name.split(' ')[0]}` : ''}
+            </h2>
             <UsageNote />
           </div>
-          <Button asChild>
-            <Link to='/galleries/new'>
-              <Plus /> Galeri baru
-            </Link>
-          </Button>
+          {data && data.length > 0 && <NewGalleryButton />}
         </div>
 
         {isPending && (
-          <div className='grid gap-2' aria-busy>
-            {Array.from({ length: 4 }, (_, i) => (
-              <Skeleton key={i} className='h-12 w-full' />
+          <div className='grid gap-3' aria-busy>
+            {Array.from({ length: 3 }, (_, k) => (
+              <Skeleton key={k} className='h-26 w-full rounded-xl' />
             ))}
           </div>
         )}
@@ -90,47 +101,35 @@ export function GalleriesPage() {
         )}
 
         {data && data.length > 0 && (
-          <div className='overflow-hidden rounded-lg border'>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Judul</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Foto</TableHead>
-                  <TableHead>Pilihan klien</TableHead>
-                  <TableHead>Dibuat</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {data.map((g) => (
-                  <TableRow key={g.id}>
-                    <TableCell className='font-medium'>
-                      <Link to='/galleries/$id' params={{ id: g.id }} className='underline-offset-4 hover:underline'>
-                        {g.title}
-                      </Link>
-                    </TableCell>
-                    <TableCell>
-                      <div className='flex flex-wrap items-center gap-1'>
-                        <Badge variant='outline' className={`border-0 ${STATUS[g.status].className}`}>
-                          {STATUS[g.status].label}
-                        </Badge>
-                        {g.accessClosed && (
-                          <Badge variant='outline' className='border-0 bg-muted text-muted-foreground'>
-                            Akses ditutup
-                          </Badge>
-                        )}
-                      </div>
-                    </TableCell>
-                    <TableCell className='tabular-nums'>
-                      {g.ready}/{g.total}
-                      {g.failed > 0 && <span className='ms-1 text-destructive'>({g.failed} gagal)</span>}
-                    </TableCell>
-                    <TableCell>{selectionLabel(g)}</TableCell>
-                    <TableCell className='text-muted-foreground'>{dateFmt.format(new Date(g.createdAt))}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+          <div className={limited ? 'grid grid-cols-1 items-start gap-6 @4xl/content:grid-cols-[minmax(0,1fr)_16rem]' : ''}>
+            <div className='grid min-w-0 grid-cols-1 gap-3'>
+              {needle ? (
+                <p className='text-sm text-muted-foreground' role='status'>
+                  {shown.length} galeri cocok dengan "{query.trim()}"
+                </p>
+              ) : (
+                <div className='flex flex-wrap gap-2' role='group' aria-label='Saring galeri'>
+                  {TABS.map((t) => (
+                    <Button key={t.id} type='button' size='sm' variant={tab === t.id ? 'default' : 'outline'} aria-pressed={tab === t.id} className='rounded-full' onClick={() => setPicked(t.id)}>
+                      {t.label} ({data.filter((g) => inTab(g, t.id)).length})
+                    </Button>
+                  ))}
+                </div>
+              )}
+
+              {shown.length === 0 ? (
+                <p className='rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground'>
+                  {needle ? 'Tidak ada galeri dengan judul itu.' : TABS.find((t) => t.id === tab)?.empty}
+                </p>
+              ) : (
+                <ul className='grid grid-cols-1 gap-3'>
+                  {shown.map((g) => (
+                    <GalleryRow key={g.id} g={g} />
+                  ))}
+                </ul>
+              )}
+            </div>
+            {limited && usage.data && <Quota usage={usage.data} />}
           </div>
         )}
       </Main>
