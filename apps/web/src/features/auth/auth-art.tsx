@@ -1,5 +1,5 @@
 const HEART = 'M0 4C-6 0-7-4-4-6c2-1.4 3.5-.4 4 1 .5-1.4 2-2.4 4-1 3 2 2 6-4 10Z'
-const PLUM = '#6d294f'
+const PLUM = 'var(--brand-700)'
 const INK = '#412c3a'
 
 /** Siluet isi foto: momen yang biasa dipotret studio (pasangan, wisuda, keluarga). */
@@ -30,7 +30,7 @@ export function AuthArt({ className }: { className?: string }) {
     [186, 62, '#f0c9a8', 'couple', true],
     [262, 62, '#c9b3c4', 'family', false],
     [186, 122, '#b9c7b4', 'family', false],
-    [262, 122, '#e2a9c8', 'grad', true],
+    [262, 122, 'var(--brand-300)', 'grad', true],
     [186, 182, '#bfc3dc', 'grad', false],
     [262, 182, '#f0c9a8', 'couple', true],
   ]
@@ -41,7 +41,7 @@ export function AuthArt({ className }: { className?: string }) {
 
       {/* 1. Folder Drive milik studio */}
       <g transform='translate(14 104)'>
-        <path d='M0 14a10 10 0 0 1 10-10h32l12 12h50a10 10 0 0 1 10 10v76a10 10 0 0 1-10 10H10a10 10 0 0 1-10-10Z' fill='#e2a9c8' />
+        <path d='M0 14a10 10 0 0 1 10-10h32l12 12h50a10 10 0 0 1 10 10v76a10 10 0 0 1-10 10H10a10 10 0 0 1-10-10Z' fill='var(--brand-300)' />
         <rect x='14' y='22' width='84' height='60' rx='5' fill='#fff' transform='rotate(-5 56 52)' />
         <rect y='42' width='114' height='70' rx='10' fill='#f3e5ed' />
         <text x='57' y='74' textAnchor='middle' fontSize='13' fontWeight='700' fill={PLUM}>
@@ -53,9 +53,9 @@ export function AuthArt({ className }: { className?: string }) {
       </g>
 
       {/* 2. Klien memilih di HP */}
-      <rect x='172' y='16' width='176' height='300' rx='26' fill='#2e0f21' />
+      <rect x='172' y='16' width='176' height='300' rx='26' fill='var(--brand-900)' />
       <rect x='178' y='22' width='164' height='288' rx='21' fill='#fff' />
-      <rect x='232' y='28' width='56' height='10' rx='5' fill='#2e0f21' />
+      <rect x='232' y='28' width='56' height='10' rx='5' fill='var(--brand-900)' />
       <text x='188' y='54' fontSize='11' fontWeight='700' fill={INK}>
         Galeri Dina
       </text>
@@ -65,7 +65,7 @@ export function AuthArt({ className }: { className?: string }) {
           <path d={SCENES[scene]} fill={INK} opacity='.6' transform='translate(0 8)' />
           {picked && <rect width='70' height='54' rx='7' fill='none' stroke={PLUM} strokeWidth='3' />}
           <circle cx='58' cy='12' r='9' fill='#fff' />
-          <path d={HEART} transform='translate(58 12)' fill={picked ? '#b42335' : 'none'} stroke={picked ? 'none' : INK} strokeWidth='1.2' />
+          <path d={HEART} transform='translate(58 12)' fill={picked ? 'var(--favorite)' : 'none'} stroke={picked ? 'none' : INK} strokeWidth='1.2' />
         </g>
       ))}
       <text x='188' y='269' fontSize='11' fontWeight='600' fill={INK}>

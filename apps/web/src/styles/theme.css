@@ -1,6 +1,15 @@
 /* Palet Memora: hangat, plum sebagai warna utama. Nilai mode terang diambil dari desain internal
    Memora; mode gelap diturunkan dari palet yang sama. Semua pasangan teks/latar lolos WCAG AA. */
+/* Warna merek tetap: tidak berubah di mode gelap (banner foto, panel halaman masuk, ilustrasi). */
 :root {
+  --brand-300: #e2a9c8;
+  --brand-600: #8a3a68;
+  --brand-700: #6d294f;
+  --brand-800: #3f1730;
+  --brand-900: #2e0f21;
+  /* Hati penanda foto pilihan, sisi klien dan fotografer. */
+  --favorite: #e11d48;
+
   --radius: 0.5rem;
   --background: #faf8f6;
   --foreground: #231f23;
@@ -8,14 +17,14 @@
   --card-foreground: #231f23;
   --popover: #ffffff;
   --popover-foreground: #231f23;
-  --primary: #6d294f;
+  --primary: var(--brand-700);
   --primary-foreground: #ffffff;
   --secondary: #eee8ec;
   --secondary-foreground: #412c3a;
   --muted: #f0ecef;
   --muted-foreground: #6a6068;
   --accent: #f3e5ed;
-  --accent-foreground: #6d294f;
+  --accent-foreground: var(--brand-700);
   --destructive: #b42335;
   --border: #ded6dc;
   --input: #ded6dc;
@@ -40,14 +49,14 @@
   --card-foreground: #f6f1f4;
   --popover: #201a1e;
   --popover-foreground: #f6f1f4;
-  --primary: #e2a9c8;
-  --primary-foreground: #2e0f21;
+  --primary: var(--brand-300);
+  --primary-foreground: var(--brand-900);
   --secondary: #2a2027;
   --secondary-foreground: #f6f1f4;
   --muted: #2a2027;
   --muted-foreground: #a99fa6;
   --accent: #2a2027;
-  --accent-foreground: #e2a9c8;
+  --accent-foreground: var(--brand-300);
   --destructive: #f87171;
   --border: rgb(255 255 255 / 12%);
   --input: rgb(255 255 255 / 16%);
@@ -87,6 +96,12 @@
   --color-ring: var(--ring);
   --color-success: var(--success);
   --color-warning: var(--warning);
+  --color-brand-300: var(--brand-300);
+  --color-brand-600: var(--brand-600);
+  --color-brand-700: var(--brand-700);
+  --color-brand-800: var(--brand-800);
+  --color-brand-900: var(--brand-900);
+  --color-favorite: var(--favorite);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);

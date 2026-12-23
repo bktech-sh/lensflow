@@ -14,7 +14,7 @@ export function AuthLayout({ children }: { children: React.ReactNode }) {
       </main>
 
       {/* Warna panel sama di mode terang dan gelap: ini bidang merek, teks putih di atasnya selalu kontras. */}
-      <aside className='sticky top-0 hidden h-svh overflow-hidden bg-linear-to-br from-[#8a3a68] to-[#3f1730] text-white lg:flex lg:flex-col lg:items-center lg:justify-center lg:gap-8 lg:px-16'>
+      <aside className='sticky top-0 hidden h-svh overflow-hidden bg-linear-to-br from-brand-600 to-brand-800 text-white lg:flex lg:flex-col lg:items-center lg:justify-center lg:gap-8 lg:px-16'>
         <svg viewBox='0 0 100 800' preserveAspectRatio='none' className='absolute inset-y-0 -left-1 h-full w-20' aria-hidden focusable='false'>
           <path d='M0 0H62C30 150 92 250 70 400S24 640 74 800H0Z' className='fill-card opacity-20' />
           <path d='M0 0H42C12 150 70 260 48 400S8 650 46 800H0Z' className='fill-card' />

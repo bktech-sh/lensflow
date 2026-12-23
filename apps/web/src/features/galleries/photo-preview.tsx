@@ -60,7 +60,7 @@ export function PhotoPreview({ galleryId, photos, selectedCount }: { galleryId: 
                 <AuthImage galleryId={galleryId} n={p.position} size='thumb' alt={label(p)} className='size-full transition-transform duration-200 group-hover:scale-[1.03] motion-reduce:transition-none' />
                 {p.selected && (
                   <span className='absolute end-1 top-1 grid size-6 place-items-center rounded-full bg-background/90 shadow'>
-                    <Heart className='size-3.5 fill-rose-500 text-rose-500' aria-hidden />
+                    <Heart className='size-3.5 fill-favorite text-favorite' aria-hidden />
                   </span>
                 )}
               </button>
@@ -87,7 +87,7 @@ export function PhotoPreview({ galleryId, photos, selectedCount }: { galleryId: 
           <DialogDescription className='flex items-center gap-2 text-sm'>
             {open !== null && `${open + 1} dari ${shown.length}`}
             {current?.selected && (
-              <span className='inline-flex items-center gap-1 text-rose-600'>
+              <span className='inline-flex items-center gap-1 text-favorite'>
                 <Heart className='size-3.5 fill-current' aria-hidden /> Dipilih klien
               </span>
             )}

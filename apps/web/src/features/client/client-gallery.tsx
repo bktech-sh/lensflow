@@ -249,7 +249,7 @@ function Gallery({ token, view }: { token: string; view: ClientGalleryView }) {
                   className='absolute end-1 bottom-1 grid size-11 place-items-center rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
                 >
                   <span className={cn('grid size-8 place-items-center rounded-full shadow ring-1 ring-black/10', picked ? 'bg-white' : 'bg-white/85')}>
-                    <Heart className={cn('size-[18px]', picked ? 'fill-red-500 text-red-500' : 'text-neutral-700')} />
+                    <Heart className={cn('size-[18px]', picked ? 'fill-favorite text-favorite' : 'text-neutral-700')} />
                   </span>
                 </button>
               </li>
@@ -283,7 +283,7 @@ function Gallery({ token, view }: { token: string; view: ClientGalleryView }) {
               onClick={toggleOnlyPicked}
               className='pointer-events-auto h-12 rounded-full bg-background/95 px-5 shadow-lg backdrop-blur dark:bg-background/95'
             >
-              <Heart className={cn(onlyPicked && 'fill-red-500 text-red-500')} />
+              <Heart className={cn(onlyPicked && 'fill-favorite text-favorite')} />
               {onlyPicked ? 'Tampilkan semua' : 'Pilihanmu'}
             </Button>
             )}

@@ -142,7 +142,7 @@ export function Lightbox({ token, order, index, selected, onIndex, onClose, onTo
             picked ? 'bg-white text-black' : 'bg-white/15 text-white hover:bg-white/25'
           )}
         >
-          <Heart className={cn('size-5', picked && 'fill-red-500 text-red-500')} />
+          <Heart className={cn('size-5', picked && 'fill-favorite text-favorite')} />
           {picked ? 'Dipilih' : 'Pilih foto ini'}
         </button>
       </div>

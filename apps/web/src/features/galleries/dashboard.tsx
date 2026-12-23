@@ -23,10 +23,10 @@ export function Cover({ g, className, size = 'thumb' }: { g: { id: string; cover
 
 export function Featured({ g, note }: { g: GalleryListItem; note: string }) {
   return (
-    <section aria-label='Galeri sorotan' className='relative isolate flex min-h-52 items-end overflow-hidden rounded-xl bg-[#3f1730] p-5 text-white sm:p-7'>
+    <section aria-label='Galeri sorotan' className='relative isolate flex min-h-52 items-end overflow-hidden rounded-xl bg-brand-800 p-5 text-white sm:p-7'>
       {g.cover !== null && <Cover g={g} size='full' className='absolute inset-0 -z-20 size-full' />}
       {/* Lapisan gelap supaya teks putih tetap terbaca di atas foto terang sekalipun */}
-      <div className='absolute inset-0 -z-10 bg-linear-to-r from-[#2e0f21] via-[#3f1730]/85 to-[#3f1730]/30' />
+      <div className='absolute inset-0 -z-10 bg-linear-to-r from-brand-900 via-brand-800/85 to-brand-800/30' />
       <div className='max-w-md'>
         <p className='text-xs tracking-widest text-white/75 uppercase'>{note}</p>
         <h3 className='mt-2 font-serif text-3xl leading-tight font-semibold text-balance sm:text-4xl'>{g.title}</h3>
