@@ -116,7 +116,7 @@ export function InvoiceCard({ galleryId, title, whatsapp }: Props) {
           // Ketukan di luar tidak boleh membuang isian.
           onInteractOutside={(e) => e.preventDefault()}
         >
-          <div className='grid shrink-0 gap-1 border-b px-4 py-3 pe-12 md:px-6 md:py-4'>
+          <div className='grid shrink-0 grid-cols-1 gap-1 border-b px-4 py-3 pe-12 md:px-6 md:py-4'>
             <DialogTitle>{invoice ? `Ubah ${invoice.number}` : 'Buat invoice'}</DialogTitle>
             <DialogDescription className='truncate'>{title}</DialogDescription>
           </div>
@@ -211,8 +211,9 @@ function InvoiceForm({ path, initial, onSaved, onRemove, removing, keyboardHeigh
         else save.mutate()
       }}
     >
-      <div className='grid min-h-0 flex-1 content-start gap-5 overflow-y-auto overscroll-contain px-4 py-4 md:px-6'>
-      <fieldset className='grid gap-3'>
+      {/* Hanya bisa digeser naik-turun: Safari di iPhone memberi beberapa kolom lebar bawaan yang melebihi layar. */}
+      <div className='grid min-h-0 flex-1 touch-pan-y touch-pinch-zoom grid-cols-1 content-start gap-5 overflow-x-hidden overflow-y-auto overscroll-contain px-4 py-4 md:px-6'>
+      <fieldset className='grid min-w-0 grid-cols-1 gap-3'>
         <legend className='mb-2 text-sm font-medium'>Tagihan</legend>
         {items.map((item, i) => (
           <div key={item.id} className='grid gap-2 md:grid-cols-[1fr_9rem_auto]'>
@@ -287,7 +288,7 @@ function InvoiceForm({ path, initial, onSaved, onRemove, removing, keyboardHeigh
         <label htmlFor='due' className='text-sm font-medium'>
           Jatuh tempo (opsional)
         </label>
-        <Input id='due' type='date' value={dueDate} onChange={(e) => setDueDate(e.target.value)} className={cn(FIELD, 'w-full')} />
+        <Input id='due' type='date' value={dueDate} onChange={(e) => setDueDate(e.target.value)} className={cn(FIELD, 'w-full min-w-0 appearance-none')} />
       </div>
 
       <div className='grid gap-1.5'>
