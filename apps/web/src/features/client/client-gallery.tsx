@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Check, CloudOff, Heart, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -89,7 +89,23 @@ function Gallery({ token, view }: { token: string; view: ClientGalleryView }) {
   const [open, setOpen] = useState<number | null>(null)
   const [justSent, setJustSent] = useState(false)
   const selectedSet = useMemo(() => new Set(selected), [selected])
+  const listRef = useRef<HTMLUListElement>(null)
 
+  // Tiap tampilan (semua foto, pilihanmu) mengingat posisi gulirnya sendiri. Null = belum pernah ditinggalkan.
+  const scrollY = useRef<{ all: number | null; picked: number | null }>({ all: null, picked: null })
+
+  const toggleOnlyPicked = () => {
+    scrollY.current[onlyPicked ? 'picked' : 'all'] = window.scrollY
+    setOnlyPicked(!onlyPicked)
+  }
+
+  // Juga berlaku saat filter mati sendiri karena pilihan habis. Sebelum layar digambar, jadi tidak berkedip.
+  useLayoutEffect(() => {
+    const top = scrollY.current[onlyPicked ? 'picked' : 'all']
+    if (top !== null) window.scrollTo({ top, behavior: 'instant' })
+    // Pertama kali membuka "pilihanmu" dari tengah halaman: mulai dari awal daftar.
+    else if (onlyPicked && (listRef.current?.getBoundingClientRect().top ?? 0) < 0) listRef.current?.scrollIntoView({ behavior: 'instant' })
+  }, [onlyPicked])
   const shown = useMemo(() => (onlyPicked ? view.photos.filter((p) => selectedSet.has(p.n)) : view.photos), [onlyPicked, view.photos, selectedSet])
   const order = useMemo(() => shown.map((p) => p.n), [shown])
 
@@ -123,7 +139,7 @@ function Gallery({ token, view }: { token: string; view: ClientGalleryView }) {
   }
 
   return (
-    <div className='min-h-svh pb-28'>
+    <div className={cn('min-h-svh', selected.length > 0 ? 'pb-40' : 'pb-28')}>
       <header className='mx-auto max-w-6xl px-4 pt-6 pb-4'>
         <p className='text-sm text-muted-foreground'>{view.studio}</p>
         <h1 className='font-serif text-3xl font-semibold tracking-tight text-balance'>{view.title}</h1>
@@ -149,16 +165,7 @@ function Gallery({ token, view }: { token: string; view: ClientGalleryView }) {
           <p className='rounded-lg border p-4 text-sm'>Foto belum bisa ditampilkan. Hubungi fotografermu.</p>
         )}
 
-        {selected.length > 0 && (
-          <div className='mb-3 flex justify-end'>
-            <Button variant='outline' size='sm' aria-pressed={onlyPicked} onClick={() => setOnlyPicked((v) => !v)}>
-              <Heart className={cn(onlyPicked && 'fill-red-500 text-red-500')} />
-              {onlyPicked ? 'Tampilkan semua' : 'Hanya yang dipilih'}
-            </Button>
-          </div>
-        )}
-
-        <ul className='columns-2 gap-2 sm:columns-3 lg:columns-4'>
+        <ul ref={listRef} className='scroll-mt-2 columns-2 gap-2 sm:columns-3 lg:columns-4'>
           {shown.map((p, i) => {
             const picked = selectedSet.has(p.n)
             return (
@@ -200,6 +207,20 @@ function Gallery({ token, view }: { token: string; view: ClientGalleryView }) {
       </div>
 
       <div className='fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80'>
+        {selected.length > 0 && (
+          // Kanan bawah, tepat di atas bar kirim: terjangkau jempol dan ikut tampil di posisi gulir mana pun.
+          <div className='pointer-events-none absolute inset-x-0 bottom-full mx-auto flex max-w-6xl justify-end px-4 pb-3'>
+            <Button
+              variant='outline'
+              aria-pressed={onlyPicked}
+              onClick={toggleOnlyPicked}
+              className='pointer-events-auto h-12 rounded-full bg-background/95 px-5 shadow-lg backdrop-blur dark:bg-background/95'
+            >
+              <Heart className={cn(onlyPicked && 'fill-red-500 text-red-500')} />
+              {onlyPicked ? 'Tampilkan semua' : 'Pilihanmu'}
+            </Button>
+          </div>
+        )}
         <div className='mx-auto flex max-w-6xl items-center gap-3 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]'>
           <div className='min-w-0 flex-1'>
             <p className={cn('text-sm font-medium tabular-nums', atLimit && 'text-primary')} aria-live='polite'>
