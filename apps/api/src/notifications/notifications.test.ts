@@ -3,7 +3,7 @@ import { authSession, galleryCreated, notificationSettings, selectionResult } fr
 import { hashPassword } from '../auth/password.js'
 import type { UserRecord } from '../auth/store.js'
 import { makeTestApp, post } from '../auth/testing.js'
-import { fakeDrive, GOOGLE_TOKEN } from '../galleries/test-helpers.js'
+import { API_KEY, fakeDrive, folderLinkFor } from '../galleries/test-helpers.js'
 import { PermanentSendError, type Email, type EmailSender } from './email.js'
 import { cleanLine } from './notifier.js'
 
@@ -24,14 +24,14 @@ const user = (n: 'a' | 'b'): UserRecord => ({
 
 async function setup(opts: { emailSender?: EmailSender | null; onSelectionSubmitted?: () => Promise<void> | void } = {}) {
   const drive = fakeDrive({ f0: { name: 'IMG_000.jpg' }, f1: { name: 'IMG_001.jpg' }, f2: { name: 'IMG_002.jpg' } })
-  const t = makeTestApp({ users: [user('a'), user('b')], driveFetch: drive.fetchFn, ...(opts.emailSender !== undefined ? { emailSender: opts.emailSender } : {}), ...(opts.onSelectionSubmitted ? { onSelectionSubmitted: opts.onSelectionSubmitted } : {}) })
+  const t = makeTestApp({ driveApiKey: API_KEY, users: [user('a'), user('b')], driveFetch: drive.fetchFn, ...(opts.emailSender !== undefined ? { emailSender: opts.emailSender } : {}), ...(opts.onSelectionSubmitted ? { onSelectionSubmitted: opts.onSelectionSubmitted } : {}) })
   const login = async (n: 'a' | 'b') => authSession.parse(await (await post(t.app, '/api/auth/login', { email: `${n}@studio.test`, password: PASSWORD })).json()).accessToken
   const A = await login('a')
   const B = await login('b')
   const authed = (token: string | null, method: string, path: string, body?: unknown) =>
     t.app.request(path, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) })
   const make = async (title = 'Wedding Cila') => {
-    const res = await authed(A, 'POST', '/api/galleries', { title, driveFileIds: ['f0', 'f1', 'f2'], driveAccessToken: GOOGLE_TOKEN })
+    const res = await authed(A, 'POST', '/api/galleries', { title, folderLink: folderLinkFor(['f0', 'f1', 'f2']) })
     const g = galleryCreated.parse(await res.json())
     await t.processor.idle()
     return g
@@ -137,7 +137,7 @@ describe('pemicu: klien menekan Kirim pilihan', () => {
     expect(mail.text).toContain(`https://app.test/galleries/${g.id}`)
     // Tautan berisi UUID hex yang bisa kebetulan memuat 'f0' atau 'f1' (ID Drive palsu pendek), jadi periksa teks tanpa tautan.
     const withoutLink = (mail.text + '\n' + mail.subject).replace(`https://app.test/galleries/${g.id}`, '<tautan>')
-    for (const secret of [g.clientToken, 'IMG_00', 'f0', 'f1', GOOGLE_TOKEN, STUDIO_A]) expect(withoutLink, secret).not.toContain(secret)
+    for (const secret of [g.clientToken, 'IMG_00', 'f0', 'f1', API_KEY, STUDIO_A]) expect(withoutLink, secret).not.toContain(secret)
     expect(mail.idempotencyKey).toMatch(new RegExp(`^${s.rows()[0]!.id}:[0-9a-f]{16}$`))
   })
 

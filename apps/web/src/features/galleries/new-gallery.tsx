@@ -1,12 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { ArrowLeft, FolderOpen, Loader2 } from 'lucide-react'
+import { ArrowLeft, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { createGalleryInput, folderPreview, galleryCreated, parseFolderLink, quotaMessage } from '@memora/shared'
+import { createGalleryInput, describeExpansion, folderPreview, galleryCreated, MAX_PHOTOS, parseFolderLink, quotaMessage, type Expansion } from '@memora/shared'
 import { api } from '@/lib/api'
-import { describeExpansion, DRIVE_SCOPES, DriveError, expandSelection, MAX_PHOTOS, type Expansion } from '@/lib/drive'
-import { loadPicker, openDrivePicker, pickerConfig, requestDriveToken } from '@/lib/google'
 import { messageOf } from '@/lib/handle-server-error'
 import { Header } from '@/components/layout/header'
 import { Main } from '@/components/layout/main'
@@ -19,74 +17,21 @@ import { Label } from '@/components/ui/label'
 import { ClientSelect } from '@/features/clients/client-select'
 import { denialFor, UsageNote, useUsage } from './usage'
 
-/** Foto terpilih: lewat Picker (daftar ID + token Google) atau lewat link folder (server yang membaca). */
-type Picked = { count: number; expansion: Omit<Expansion, 'ids'>; names: string[] } & ({ kind: 'picker'; token: string; ids: string[] } | { kind: 'link'; link: string })
+/** Hasil cek link folder. Server yang membaca Drive; browser hanya menerima ringkasannya. */
+type Picked = { link: string; count: number; expansion: Omit<Expansion, 'ids'>; name: string }
 
 export function NewGalleryPage() {
-  const cfg = pickerConfig()
   const navigate = useNavigate()
   const qc = useQueryClient()
   const [title, setTitle] = useState('')
   const [titleTouched, setTitleTouched] = useState(false)
   const [maxSelect, setMaxSelect] = useState('')
   const [picked, setPicked] = useState<Picked | null>(null)
-  const [busy, setBusy] = useState<'loading' | 'picking' | null>(cfg ? 'loading' : null)
   const [pickError, setPickError] = useState<string | null>(null)
   const [link, setLink] = useState('')
   const [clientId, setClientId] = useState<string | null>(null)
   const usage = useUsage().data
   const linkEnabled = usage?.folderLinkEnabled === true
-  const ready = useRef(false)
-
-  // Muat skrip Google lebih dulu supaya popup izin tidak diblokir browser saat tombol ditekan.
-  useEffect(() => {
-    if (!cfg) return
-    let alive = true
-    loadPicker()
-      .then(() => {
-        ready.current = true
-        if (alive) setBusy(null)
-      })
-      .catch(() => {
-        if (alive) {
-          setBusy(null)
-          setPickError('Gagal memuat Google. Periksa koneksi lalu muat ulang halaman.')
-        }
-      })
-    return () => {
-      alive = false
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  const pick = async () => {
-    if (!cfg || !ready.current) return
-    setPickError(null)
-    setBusy('picking')
-    try {
-      const token = await requestDriveToken(cfg.clientId, DRIVE_SCOPES)
-      const docs = await openDrivePicker(cfg, token)
-      if (!docs) return
-      if (docs.length === 0) {
-        setPickError('Tidak ada yang dipilih.')
-        return
-      }
-      const expansion = await expandSelection(docs, token)
-      setPicked({ kind: 'picker', token, ids: expansion.ids, count: expansion.ids.length, names: docs.map((d) => d.name ?? '').filter(Boolean), expansion })
-      if (!titleTouched && docs.length === 1 && docs[0]?.name) setTitle(docs[0].name.slice(0, 120))
-    } catch (e) {
-      setPicked(null)
-      setPickError(
-        e instanceof DriveError
-          ? e.message
-          : e instanceof Error && /popup|access_denied|ditolak/i.test(e.message)
-            ? 'Izin Google tidak diberikan.'
-            : 'Gagal membaca pilihan dari Drive. Coba lagi.'
-      )
-    } finally {
-      setBusy(null)
-    }
-  }
 
   const checkFolder = useMutation({
     mutationFn: (folderLink: string) => api('/api/galleries/folder-preview', { method: 'POST', body: { folderLink }, schema: folderPreview }),
@@ -95,7 +40,7 @@ export function NewGalleryPage() {
       setPicked(null)
     },
     onSuccess: ({ name, photos, ...rest }, folderLink) => {
-      setPicked({ kind: 'link', link: folderLink, count: photos, names: name ? [name] : [], expansion: rest })
+      setPicked({ link: folderLink, count: photos, name: name ?? '', expansion: rest })
       if (!titleTouched && name) setTitle(name.slice(0, 120))
     },
     onError: (e) => setPickError(messageOf(e)),
@@ -112,7 +57,7 @@ export function NewGalleryPage() {
   }
 
   const parsedMax = maxSelect.trim() === '' ? null : Number(maxSelect)
-  const details = createGalleryInput.omit({ driveFileIds: true }).safeParse({ title, maxSelect: parsedMax })
+  const details = createGalleryInput.safeParse({ title, maxSelect: parsedMax })
   const maxInvalid = parsedMax !== null && (!Number.isInteger(parsedMax) || parsedMax < 1)
   const denial = usage && picked ? denialFor(usage, picked.count) : null
   const quotaNote = usage && denial ? quotaMessage(usage.plan, denial, picked!.count) : null
@@ -122,10 +67,7 @@ export function NewGalleryPage() {
     mutationFn: () =>
       api('/api/galleries', {
         method: 'POST',
-        body:
-          picked!.kind === 'link'
-            ? { ...details.data!, clientId, folderLink: picked!.link }
-            : { ...details.data!, clientId, driveFileIds: picked!.ids, driveAccessToken: picked!.token },
+        body: { ...details.data!, clientId, folderLink: picked!.link },
         schema: galleryCreated,
       }),
     onSuccess: async (g) => {
@@ -156,13 +98,13 @@ export function NewGalleryPage() {
           <UsageNote />
         </div>
 
-        {!cfg && !linkEnabled && (
+        {usage && !linkEnabled && (
           <Alert className='mb-4'>
             <AlertTitle>Google Drive belum disiapkan</AlertTitle>
             <AlertDescription>
               {/* Dibungkus satu <p>: AlertDescription adalah grid, jadi tiap <code> akan jadi baris sendiri. */}
               <p>
-                Isi <code>VITE_GOOGLE_CLIENT_ID</code>, <code>VITE_GOOGLE_API_KEY</code>, dan <code>VITE_GOOGLE_APP_ID</code> di <code>apps/web/.env.local</code>, lalu mulai ulang server web.
+                Server belum punya <code>DRIVE_API_KEY</code>. Hubungi admin Memora.
               </p>
             </AlertDescription>
           </Alert>
@@ -185,7 +127,7 @@ export function NewGalleryPage() {
                       onChange={(e) => {
                         setLink(e.target.value)
                         // Link berubah: hasil cek lama tidak boleh ikut terkirim.
-                        if (picked?.kind === 'link') setPicked(null)
+                        setPicked(null)
                       }}
                     />
                     <Button type='submit' variant={picked ? 'outline' : 'default'} disabled={!link.trim() || checkFolder.isPending}>
@@ -199,22 +141,12 @@ export function NewGalleryPage() {
                 </form>
               )}
 
-              <div className='grid gap-2'>
-                <Label>{linkEnabled ? 'Atau pilih lewat Google, tanpa membuka folder ke publik' : 'Foto'}</Label>
-                <div className='flex flex-wrap items-center gap-3'>
-                  <Button type='button' variant={picked || linkEnabled ? 'outline' : 'default'} onClick={pick} disabled={!cfg || busy !== null}>
-                    {busy ? <Loader2 className='animate-spin' /> : <FolderOpen />}
-                    {busy === 'picking' ? 'Membaca Drive…' : picked?.kind === 'picker' ? 'Pilih ulang' : 'Pilih dari Google Drive'}
-                  </Button>
-                </div>
-              </div>
-
               {(picked || pickError) && (
                 <div className='grid gap-1'>
                   {picked && (
                     <p className='text-sm' role='status'>
                       <span className='font-medium tabular-nums'>{picked.count}</span> foto ditemukan
-                      {picked.names.length > 0 && <span className='text-muted-foreground'> di {picked.names.slice(0, 2).join(', ')}{picked.names.length > 2 ? ` dan ${picked.names.length - 2} lainnya` : ''}</span>}
+                      {picked.name && <span className='text-muted-foreground'> di {picked.name}</span>}
                     </p>
                   )}
                   {pickError && (

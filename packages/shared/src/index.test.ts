@@ -7,12 +7,10 @@ describe('shared schemas', () => {
     expect(clientToken.safeParse('a'.repeat(31) + '!').success).toBe(false);
     expect(clientToken.safeParse('A'.repeat(32)).success).toBe(true);
   });
-  it('createGalleryInput memberi default dan membatasi jumlah foto', () => {
-    const ok = createGalleryInput.parse({ title: ' Cila ', driveFileIds: ['x'] });
-    expect(ok.title).toBe('Cila');
-    expect('studioName' in ok).toBe(false);
-    expect(ok.maxSelect).toBeNull();
-    expect(createGalleryInput.safeParse({ title: 'x', driveFileIds: [] }).success).toBe(false);
+  it('createGalleryInput memberi default', () => {
+    const ok = createGalleryInput.parse({ title: ' Cila ' });
+    expect(ok).toEqual({ title: 'Cila', maxSelect: null });
+    expect(createGalleryInput.safeParse({ title: ' ' }).success).toBe(false);
   });
   it('setSelectionInput menolak angka negatif atau pecahan', () => {
     expect(setSelectionInput.safeParse({ selected: [0, 2] }).success).toBe(true);

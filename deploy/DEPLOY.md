@@ -95,16 +95,14 @@ curl -s https://api.memora.bktech.id/health/db         # {"ok":true}
 3. Framework Vite. Install, build, dan output memakai bawaan (`pnpm build`, `dist`). `vercel.json` sudah mengurus rewrite SPA dan header.
 4. Environment Variables (nilainya publik, tertanam saat build):
    - `VITE_API_URL=https://api.memora.bktech.id`
-   - `VITE_GOOGLE_CLIENT_ID`, `VITE_GOOGLE_API_KEY`, `VITE_GOOGLE_APP_ID`
+   - `VITE_GOOGLE_CLIENT_ID`
 5. Tambahkan domain `memora.bktech.id`, lalu isi catatan DNS yang diminta Vercel (langkah 1).
 6. Mengganti env berarti build ulang (Redeploy).
 
 ## 7. Google Cloud Console (project `lensaflow-dev`)
 
 - **Klien OAuth** → Authorized JavaScript origins: tambah `https://memora.bktech.id`.
-- **API key Picker** → pembatasan Websites: tambah `https://memora.bktech.id/*`.
-- **Audience → Test users:** semua email yang akan memberi izin Drive.
-- Login Google dan Picker hanya jalan di alamat produksi. Alamat preview per-branch Vercel berubah-ubah dan Google tidak mendukung wildcard.
+- Login Google hanya jalan di alamat produksi. Alamat preview per-branch Vercel berubah-ubah dan Google tidak mendukung wildcard.
 
 ## 8. Uji asap
 
@@ -199,7 +197,7 @@ rm ~/.ssh/memora-ci
   - Fotografer mendaftar sendiri di `/register` dengan akun Google, bila `OPEN_SIGNUP=true` (lihat di bawah).
 - **Paket dan kuota studio** (batas ada di `packages/shared/src/plans.ts`): Gratis 3 galeri dan 300 foto, Pro 50 galeri dan 10.000 foto, Tanpa batas tidak dibatasi. Studio baru otomatis Gratis. Setelah pembayaran lewat WhatsApp, ubah dari laptop: `pnpm --filter @memora/api studio plan <slug> <free|pro|unlimited>`. `studio list` menampilkan paket, akun, galeri, dan foto tiap studio. Menurunkan paket tidak menghapus galeri yang ada, hanya menahan pembuatan galeri baru.
   - Migrasi `0003` (kolom `studios.plan`, bawaan `free`) juga wajib jalan sebelum API baru; semua studio yang sudah ada otomatis menjadi Gratis, jadi naikkan studio yang perlu dengan `studio plan`.
-- **Link folder Drive publik (`DRIVE_API_KEY`).** Bawaan mati. Buat API key khusus server di Google Cloud (project yang sama): batasi API ke **Google Drive API** dan aplikasi ke **alamat IP server**. Tambahkan `DRIVE_API_KEY=...` di `~/memora/api.env`, lalu `cd ~/memora && docker compose up -d --force-recreate`. Jangan pakai key web (`VITE_GOOGLE_API_KEY`) dan jangan kirim key ke chat. **Migrasi `0005` (kolom `galleries.source_folder_id`) wajib jalan sebelum API baru dijalankan**, juga bila fiturnya tidak diaktifkan.
+- **Link folder Drive publik (`DRIVE_API_KEY`).** Wajib: satu-satunya cara membuat galeri. Buat API key khusus server di Google Cloud (project yang sama): batasi API ke **Google Drive API** dan aplikasi ke **alamat IP server**. Tambahkan `DRIVE_API_KEY=...` di `~/memora/api.env`, lalu `cd ~/memora && docker compose up -d --force-recreate`. Jangan kirim key ke chat. **Migrasi `0005` (kolom `galleries.source_folder_id`) wajib jalan sebelum API baru dijalankan**, juga bila fiturnya tidak diaktifkan.
 - **Backup:** database di Supabase. Aktifkan backup di paketnya atau jadwalkan `pg_dump` sendiri. Gambar di bucket bisa dibuat ulang hanya dari Drive fotografer.
 - **Daftar terbuka lewat Google (`OPEN_SIGNUP`).** Bawaan mati: hanya akun buatan admin. Untuk membukanya, tambahkan `OPEN_SIGNUP=true` di `~/memora/api.env` di server, lalu `cd ~/memora && docker compose up -d --force-recreate`. Untuk menutup lagi (misalnya ada penyalahgunaan), ubah ke `false` atau hapus barisnya, lalu perintah yang sama. Yang daftar lewat Google mendapat studio baru berpaket Gratis dan waktu persetujuan ketentuan tercatat (`users.terms_accepted_at`, migrasi `0004`, wajib jalan sebelum API baru). Akun yang sudah ada tidak terpengaruh. Halaman `/terms` (draf dari saya) perlu kamu baca dan setujui isinya sebelum daftar terbuka dibuka.
 - **Batas:** satu replika saja. Pembatas laju, pekerja notifikasi, dan pemroses galeri berjalan di dalam proses dan menyimpan keadaan di memori.

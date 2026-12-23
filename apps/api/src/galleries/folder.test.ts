@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { authSession, folderPreview, galleryCreated, galleryDetail, studioUsage } from '@memora/shared'
 import { hashPassword } from '../auth/password.js'
 import { makeTestApp, post } from '../auth/testing.js'
-import { API_KEY, fakeDrive, GOOGLE_TOKEN, type FileSpec } from './test-helpers.js'
+import { API_KEY, fakeDrive, type FileSpec } from './test-helpers.js'
 
 const PASSWORD = 'kata-sandi-benar-123'
 const STUDIO = '22222222-2222-4222-8222-222222222222'
@@ -157,12 +157,11 @@ describe('POST /api/galleries dengan link folder', () => {
     expect((await s.detail(id)).progress).toEqual({ total: 2, ready: 2, failed: 0 })
   })
 
-  it('galeri dari Picker tetap butuh token saat dicoba ulang', async () => {
-    const s = await setup({ f1: { thumb: 'fail' } })
-    const res = await s.req('POST', '/api/galleries', { title: 'Picker', driveFileIds: ['f1'], driveAccessToken: GOOGLE_TOKEN })
-    const { id } = galleryCreated.parse(await res.json())
-    await s.processor.idle()
-    expect((await s.detail(id)).source).toBe('picker')
-    expect((await s.req('POST', `/api/galleries/${id}/retry`, {})).status).toBe(400)
+  it('galeri lama dari Picker tidak bisa dicoba ulang', async () => {
+    const s = await setup()
+    const old = await s.galleryMem.store.insertGallery(STUDIO, { title: 'Lama', maxSelect: null, clientToken: 'x'.repeat(32) }, ['f1'])
+    const res = await s.req('POST', `/api/galleries/${old.id}/retry`, {})
+    expect(res.status).toBe(409)
+    expect(((await res.json()) as { error: string }).error).toContain('link folder')
   })
 })

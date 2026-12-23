@@ -3,7 +3,7 @@ import { authSession, galleryCreated, galleryDetail } from '@memora/shared'
 import { hashPassword } from '../auth/password.js'
 import { makeTestApp, post } from '../auth/testing.js'
 import type { UserRecord } from '../auth/store.js'
-import { fakeDrive, GOOGLE_TOKEN } from './test-helpers.js'
+import { API_KEY, fakeDrive, folderLinkFor } from './test-helpers.js'
 
 const PASSWORD = 'kata-sandi-benar-123'
 let hash: string
@@ -18,14 +18,14 @@ const account = (n: number): UserRecord => ({
 
 describe('ubah batas pilihan', () => {
   it('studio pemilik bisa mengubah, tidak boleh di bawah pilihan klien', async () => {
-    const t = makeTestApp({ users: [account(1), account(2)], driveFetch: fakeDrive({ a: { name: 'a.jpg' }, b: { name: 'b.jpg' } }).fetchFn })
+    const t = makeTestApp({ driveApiKey: API_KEY, users: [account(1), account(2)], driveFetch: fakeDrive({ a: { name: 'a.jpg' }, b: { name: 'b.jpg' } }).fetchFn })
     const login = async (n: number) => ({
       Authorization: `Bearer ${authSession.parse(await (await post(t.app, '/api/auth/login', { email: `s${n}@studio.test`, password: PASSWORD })).json()).accessToken}`,
       'Content-Type': 'application/json',
     })
     const [own, other] = [await login(1), await login(2)]
     const g = galleryCreated.parse(
-      await (await t.app.request('/api/galleries', { method: 'POST', headers: own, body: JSON.stringify({ title: 'T', maxSelect: 1, driveFileIds: ['a', 'b'], driveAccessToken: GOOGLE_TOKEN }) })).json()
+      await (await t.app.request('/api/galleries', { method: 'POST', headers: own, body: JSON.stringify({ title: 'T', maxSelect: 1, folderLink: folderLinkFor(['a', 'b']) }) })).json()
     )
     await t.processor.idle()
     const set = (maxSelect: unknown, headers = own) => t.app.request(`/api/galleries/${g.id}/max`, { method: 'PATCH', headers, body: JSON.stringify({ maxSelect }) })

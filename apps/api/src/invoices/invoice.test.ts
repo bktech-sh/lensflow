@@ -3,7 +3,7 @@ import { authSession, galleryCreated, ownerInvoiceResponse, paymentLocked, publi
 import { hashPassword } from '../auth/password.js'
 import { makeTestApp, post } from '../auth/testing.js'
 import type { UserRecord } from '../auth/store.js'
-import { fakeDrive, GOOGLE_TOKEN } from '../galleries/test-helpers.js'
+import { API_KEY, fakeDrive, folderLinkFor } from '../galleries/test-helpers.js'
 
 const PASSWORD = 'kata-sandi-benar-123'
 let hash: string
@@ -17,14 +17,14 @@ const account = (n: number): UserRecord => ({
 })
 
 async function setup() {
-  const t = makeTestApp({ users: [account(1), account(2)], driveFetch: fakeDrive({ f0: { name: 'IMG_000.jpg' } }).fetchFn })
+  const t = makeTestApp({ driveApiKey: API_KEY, users: [account(1), account(2)], driveFetch: fakeDrive({ f0: { name: 'IMG_000.jpg' } }).fetchFn })
   const login = async (n: number) => ({
     Authorization: `Bearer ${authSession.parse(await (await post(t.app, '/api/auth/login', { email: `s${n}@studio.test`, password: PASSWORD })).json()).accessToken}`,
   })
   const [auth, other] = [await login(1), await login(2)]
   const json = { 'Content-Type': 'application/json' }
   const created = galleryCreated.parse(
-    await (await t.app.request('/api/galleries', { method: 'POST', headers: { ...auth, ...json }, body: JSON.stringify({ title: 'Wedding', driveFileIds: ['f0'], driveAccessToken: GOOGLE_TOKEN }) })).json()
+    await (await t.app.request('/api/galleries', { method: 'POST', headers: { ...auth, ...json }, body: JSON.stringify({ title: 'Wedding', folderLink: folderLinkFor(['f0']) }) })).json()
   )
   await t.processor.idle()
   const base = { items: [{ label: 'Paket Wedding', amount: 2_000_000 }, { label: 'Cetak', amount: 500_000 }], paid: 0, dueDate: '2027-01-10', note: '', lockUntil: 'none' }

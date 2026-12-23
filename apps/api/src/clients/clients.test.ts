@@ -3,7 +3,7 @@ import { authSession, galleryCreated, galleryDetail, normalizeWhatsapp, studioCl
 import { hashPassword } from '../auth/password.js'
 import type { UserRecord } from '../auth/store.js'
 import { makeTestApp, post } from '../auth/testing.js'
-import { fakeDrive, GOOGLE_TOKEN, type FileSpec } from '../galleries/test-helpers.js'
+import { API_KEY, fakeDrive, folderLinkFor, type FileSpec } from '../galleries/test-helpers.js'
 
 
 
@@ -25,7 +25,7 @@ const user = (n: 'a' | 'b'): UserRecord => ({
 
 async function setup(files: Record<string, FileSpec> = { f1: {}, f2: {} }) {
   const drive = fakeDrive(files)
-  const t = makeTestApp({ users: [user('a'), user('b')], driveFetch: drive.fetchFn })
+  const t = makeTestApp({ driveApiKey: API_KEY, users: [user('a'), user('b')], driveFetch: drive.fetchFn })
   const tokenOf = async (n: 'a' | 'b') =>
     authSession.parse(await (await post(t.app, '/api/auth/login', { email: `${n}@studio.test`, password: PASSWORD })).json()).accessToken
   const A = await tokenOf('a')
@@ -37,7 +37,7 @@ async function setup(files: Record<string, FileSpec> = { f1: {}, f2: {} }) {
       ...(body ? { body: JSON.stringify(body) } : {}),
     })
   const create = async (token: string, over: Record<string, unknown> = {}) => {
-    const res = await req(token, 'POST', '/api/galleries', { title: 'Wedding Cila', driveFileIds: ['f1', 'f2'], driveAccessToken: GOOGLE_TOKEN, ...over })
+    const res = await req(token, 'POST', '/api/galleries', { title: 'Wedding Cila', folderLink: folderLinkFor(['f1', 'f2']), ...over })
     return res
   }
   return { ...t, drive, A, B, req, create }

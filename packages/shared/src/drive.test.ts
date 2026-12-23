@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { describeExpansion, DriveError, expandSelection, isImageFile, MAX_PHOTOS, type PickedDoc } from './drive'
+import { describeExpansion, DriveError, expandSelection, isImageFile, MAX_PHOTOS, type PickedDoc } from './drive.js'
 
 type F = { id: string; name: string; mimeType: string }
 const FOLDER = 'application/vnd.google-apps.folder'

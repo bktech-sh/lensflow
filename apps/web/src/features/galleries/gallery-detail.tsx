@@ -5,8 +5,6 @@ import { ArrowLeft, Check, Copy, ExternalLink, Loader2, RotateCw, Trash2 } from 
 import { toast } from 'sonner'
 import { galleryDetail, type GalleryDetail } from '@memora/shared'
 import { api, ApiError } from '@/lib/api'
-import { DRIVE_SCOPES } from '@/lib/drive'
-import { pickerConfig, loadGoogle, requestDriveToken } from '@/lib/google'
 import { messageOf } from '@/lib/handle-server-error'
 import { Header } from '@/components/layout/header'
 import { Main } from '@/components/layout/main'
@@ -125,25 +123,18 @@ function Detail({ g }: { g: GalleryDetail }) {
   const picked = g.photos.filter((p) => p.selected)
   const names = selectedFileNames(g.photos)
   const failed = g.photos.filter((p) => p.status === 'failed')
-  const cfg = pickerConfig()
 
   // Galeri dari link folder dicoba ulang oleh server sendiri, tanpa izin Google.
   const fromLink = g.source === 'link'
   const retry = useMutation({
-    mutationFn: async () => {
-      if (fromLink) return void (await api(`/api/galleries/${encodeURIComponent(g.id)}/retry`, { method: 'POST', body: {} }))
-      if (!cfg) throw new Error('Google belum disiapkan.')
-      await loadGoogle()
-      const token = await requestDriveToken(cfg.clientId, DRIVE_SCOPES)
-      await api(`/api/galleries/${encodeURIComponent(g.id)}/retry`, { method: 'POST', body: { driveAccessToken: token } })
-    },
+    mutationFn: () => api(`/api/galleries/${encodeURIComponent(g.id)}/retry`, { method: 'POST', body: {} }),
     onSuccess: async () => {
       toast.success('Mencoba ulang foto yang gagal.')
       await qc.invalidateQueries({ queryKey: ['gallery', g.id] })
       await qc.invalidateQueries({ queryKey: ['galleries'] })
       await qc.invalidateQueries({ queryKey: ['usage'] })
     },
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : 'Izin Google tidak diberikan.'),
+    onError: (e) => toast.error(messageOf(e)),
   })
 
   const access = useMutation({
@@ -295,8 +286,8 @@ function Detail({ g }: { g: GalleryDetail }) {
                 </p>
               )}
             </div>
-            {failed.length > 0 && g.status !== 'processing' && (
-              <Button size='sm' variant='outline' onClick={() => retry.mutate()} disabled={retry.isPending || (!fromLink && !cfg)}>
+            {failed.length > 0 && fromLink && g.status !== 'processing' && (
+              <Button size='sm' variant='outline' onClick={() => retry.mutate()} disabled={retry.isPending}>
                 {retry.isPending ? <Loader2 className='animate-spin' /> : <RotateCw />}
                 Coba lagi yang gagal
               </Button>

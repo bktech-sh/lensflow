@@ -75,11 +75,9 @@ export function TermsPage() {
 
         <Section title='Akses Google Drive'>
           <p>
-            Layanan ini hanya membaca folder yang link publiknya Anda tempel, atau file yang Anda pilih sendiri
-            lewat Google Picker dengan izin yang Anda berikan. Anda dapat mencabut izin itu kapan saja di
-            pengaturan akun Google Anda, dan menutup link folder kapan saja di Google Drive. Membagikan folder
-            ke publik adalah keputusan dan tanggung jawab Anda. Penggunaan data dari
-            Google mengikuti Kebijakan Privasi, termasuk pernyataan Limited Use.
+            Layanan ini hanya membaca folder yang link publiknya Anda tempel. Anda dapat menutup link folder
+            kapan saja di Google Drive. Membagikan folder ke publik adalah keputusan dan tanggung jawab
+            Anda. Penggunaan data dari Google mengikuti Kebijakan Privasi.
           </p>
         </Section>
 

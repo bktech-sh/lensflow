@@ -23,7 +23,7 @@ export function parseFolderLink(input: string): FolderRef | null {
   return resourceKey && /^[A-Za-z0-9_-]+$/.test(resourceKey) ? { id, resourceKey } : { id }
 }
 
-/** Sama dengan batas di API (createGalleryInput). */
+/** Batas foto per galeri, ditegakkan API. */
 export const MAX_PHOTOS = 2000
 export const MAX_DEPTH = 3
 

@@ -3,7 +3,7 @@ import { authSession, clientGalleryView, galleryCreated, galleryDetail, selectio
 import { hashPassword } from '../auth/password.js'
 import type { UserRecord } from '../auth/store.js'
 import { makeTestApp, post } from '../auth/testing.js'
-import { fakeDrive, GOOGLE_TOKEN, PNG_1X1 } from './test-helpers.js'
+import { API_KEY, fakeDrive, folderLinkFor, PNG_1X1 } from './test-helpers.js'
 
 const PASSWORD = 'kata-sandi-benar-123'
 const STUDIO = '22222222-2222-4222-8222-222222222222'
@@ -19,14 +19,14 @@ const owner = (): UserRecord => ({
 
 async function setup(files: Record<string, { name?: string; thumb?: 'fail' | 'none' }> = { f0: { name: 'IMG_000.jpg' }, f1: { name: 'IMG_001.jpg' }, f2: { name: 'IMG_002.jpg' }, f3: { name: 'IMG_003.jpg' } }) {
   const drive = fakeDrive(files)
-  const t = makeTestApp({ users: [owner()], driveFetch: drive.fetchFn })
+  const t = makeTestApp({ driveApiKey: API_KEY, users: [owner()], driveFetch: drive.fetchFn })
   t.galleryMem.setStudioName(STUDIO, 'Studio Cila')
   const A = authSession.parse(await (await post(t.app, '/api/auth/login', { email: 'a@studio.test', password: PASSWORD })).json()).accessToken
   const make = async (over: Record<string, unknown> = {}) => {
     const res = await t.app.request('/api/galleries', {
       method: 'POST',
       headers: { Authorization: `Bearer ${A}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title: 'Wedding Cila', driveFileIds: Object.keys(files), driveAccessToken: GOOGLE_TOKEN, ...over }),
+      body: JSON.stringify({ title: 'Wedding Cila', folderLink: folderLinkFor(Object.keys(files)), ...over }),
     })
     const created = galleryCreated.parse(await res.json())
     await t.processor.idle()
@@ -50,7 +50,7 @@ describe('GET /api/s/:token', () => {
     expect(view).toMatchObject({ title: 'Wedding Cila', studio: 'Studio Cila', status: 'ready', maxSelect: 3, selected: [], submittedAt: null, changedSinceSubmit: false })
     expect(view.photos.map((p) => p.n)).toEqual([0, 1, 2, 3])
     expect(view.progress).toEqual({ total: 4, ready: 4, failed: 0 })
-    for (const secret of ['IMG_00', 'f0', STUDIO, g.id, GOOGLE_TOKEN, 'driveFileId']) expect(text, secret).not.toContain(secret)
+    for (const secret of ['IMG_00', 'f0', STUDIO, g.id, API_KEY, 'driveFileId']) expect(text, secret).not.toContain(secret)
     expect(res.headers.get('cache-control')).toBe('no-store')
     expect(res.headers.get('x-robots-tag')).toMatch(/noindex/)
     expect(res.headers.get('referrer-policy')).toBe('no-referrer')
@@ -115,7 +115,7 @@ describe('GET /api/s/:token/img/:n/:size', () => {
     const s = await setup({ f0: {}, f1: { thumb: 'fail' } })
     const g1 = await s.make()
     expect((await s.get(`/api/s/${g1.clientToken}/img/1/thumb`)).status).toBe(404)
-    const g2 = await s.make({ driveFileIds: ['f0'] })
+    const g2 = await s.make({ folderLink: folderLinkFor(['f0']) })
     // g2 hanya punya foto 0; foto 1 milik g1 tidak terjangkau lewat token g2
     expect((await s.get(`/api/s/${g2.clientToken}/img/1/thumb`)).status).toBe(404)
     expect((await s.get(`/api/s/${g2.clientToken}/img/0/thumb`)).status).toBe(200)

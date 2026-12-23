@@ -22,7 +22,7 @@ export function PrivacyPage() {
 
         <Section title='Tentang layanan ini'>
           <p>
-            {APP} adalah layanan untuk fotografer: fotografer memilih foto dari Google Drive miliknya,
+            {APP} adalah layanan untuk fotografer: fotografer menempel link folder Google Drive miliknya,
             membagikan galeri pratinjau lewat tautan ke kliennya, lalu klien memilih foto yang ingin
             diedit. Layanan ini dioperasikan oleh {OPERATOR}.
           </p>
@@ -84,17 +84,15 @@ export function PrivacyPage() {
 
         <Section title='Akses ke Google Drive'>
           <p>
-            Fotografer menentukan sendiri foto yang diambil, dengan salah satu dari dua cara: menempel link
-            folder yang ia bagikan sebagai "Siapa saja yang memiliki link", atau memilih foto atau folder
-            lewat Google Picker. Kami hanya membaca folder atau file itu, dan hanya untuk mengambil gambar
-            pratinjau dan nama filenya. Cara link folder tidak meminta izin akun Google; ID folder disimpan
-            agar foto yang gagal bisa diambil ulang. Siapa pun yang memegang link folder publik bisa membuka
-            file aslinya langsung di Google Drive, di luar kendali {APP}.
+            Fotografer menentukan sendiri foto yang diambil dengan menempel link folder yang ia bagikan
+            sebagai "Siapa saja yang memiliki link". Kami hanya membaca folder itu, dan hanya untuk
+            mengambil gambar pratinjau dan nama filenya. Cara ini tidak meminta izin akses akun Google;
+            ID folder disimpan agar foto yang gagal bisa diambil ulang. Siapa pun yang memegang link
+            folder publik bisa membuka file aslinya langsung di Google Drive, di luar kendali {APP}.
           </p>
           <List
             items={[
               'Kami tidak menyalin foto asli. Hanya pratinjau berukuran kecil yang disimpan.',
-              'Token akses Google dipakai sementara selama proses impor dan tidak disimpan di database kami.',
               'Kami tidak mengubah, menghapus, atau membagikan file di Google Drive Anda.',
               'Kami tidak memakai data Google untuk iklan, tidak menjualnya, dan tidak membagikannya kepada pihak lain di luar penyedia layanan yang tercantum di bawah.',
             ]}
@@ -142,7 +140,7 @@ export function PrivacyPage() {
               'Supabase: database dan penyimpanan gambar pratinjau (server di Singapura);',
               'Vercel: hosting halaman web;',
               'Tencent Cloud: server API;',
-              'Google: login Google dan akses Google Drive atas izin Anda;',
+              'Google: login Google, dan membaca folder Drive yang linknya Anda tempel;',
               'Resend: pengiriman email (pendaftaran, atur ulang kata sandi, dan pemberitahuan), hanya bila fitur email dinyalakan.',
             ]}
           />

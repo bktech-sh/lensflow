@@ -16,6 +16,9 @@ import type { Decision } from './swipe-logic'
 import { SwipeMode } from './swipe-mode'
 import { useSelection, viewKey } from './use-selection'
 
+/** Mode "Geser Pilih" disembunyikan dulu; ubah ke true untuk menampilkannya lagi. */
+const SWIPE_ENABLED: boolean = false
+
 /** Baris merek Memora. Studio ditulis di kanan supaya klien tahu galeri ini milik siapa. */
 function BrandBar({ studio }: { studio?: string }) {
   return (
@@ -246,10 +249,7 @@ function Gallery({ token, view }: { token: string; view: ClientGalleryView }) {
                 <button
                   type='button'
                   onClick={() => setOpen(i)}
-                  className={cn(
-                    'block w-full overflow-hidden rounded-md bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none',
-                    picked && 'ring-2 ring-primary ring-offset-2 ring-offset-background'
-                  )}
+                  className='relative block w-full overflow-hidden rounded-md bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none'
                   style={p.w && p.h ? { aspectRatio: `${p.w} / ${p.h}` } : { aspectRatio: '3 / 2' }}
                   aria-label={t.enlarge(p.n + 1)}
                 >
@@ -260,6 +260,8 @@ function Gallery({ token, view }: { token: string; view: ClientGalleryView }) {
                     decoding='async'
                     className='size-full object-cover'
                   />
+                  {/* Tanda terpilih digambar di dalam foto: tidak menempel ke foto sebelah dan tidak terpotong di ujung kolom. */}
+                  {picked && <span aria-hidden className='pointer-events-none absolute inset-0 rounded-md border-[3px] border-primary shadow-[inset_0_0_0_2px_var(--background)]' />}
                 </button>
                 <button
                   type='button'
@@ -293,9 +295,11 @@ function Gallery({ token, view }: { token: string; view: ClientGalleryView }) {
         {view.photos.length > 0 && (
           // Kanan bawah, tepat di atas bar kirim: terjangkau jempol dan ikut tampil di posisi gulir mana pun.
           <div className='pointer-events-none absolute inset-x-0 bottom-full mx-auto flex max-w-6xl justify-end gap-2 px-4 pb-3'>
-            <Button className='pointer-events-auto h-12 rounded-full bg-secondary px-5 text-secondary-foreground shadow-lg hover:bg-secondary/90' onClick={() => setSwiping(true)}>
-              <Layers /> {t.swipeMode}
-            </Button>
+            {SWIPE_ENABLED && (
+              <Button className='pointer-events-auto h-12 rounded-full bg-secondary px-5 text-secondary-foreground shadow-lg hover:bg-secondary/90' onClick={() => setSwiping(true)}>
+                <Layers /> {t.swipeMode}
+              </Button>
+            )}
             {selected.length > 0 && (
             <Button
               variant='outline'

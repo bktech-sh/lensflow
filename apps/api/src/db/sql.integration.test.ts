@@ -19,6 +19,7 @@ import { secretKey } from '../auth/tokens.js'
 import { createDriveClient } from '../galleries/drive.js'
 import { createDrizzleGalleryStore } from '../galleries/drizzle-store.js'
 import { createGalleryProcessor } from '../galleries/processor.js'
+import { API_KEY, fakeDrive, folderLinkFor } from '../galleries/test-helpers.js'
 import { createDrizzleNotificationStore } from '../notifications/drizzle-store.js'
 import { createNotifier } from '../notifications/notifier.js'
 import { memoryStorage } from '../storage/index.js'
@@ -437,11 +438,7 @@ describe('alur penuh lewat HTTP dengan SQL asli', () => {
   it('login, buat galeri, proses, lihat detail; studio lain tidak melihatnya', async () => {
     const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
     const TOKEN = 'ya29.token-uji-google-yang-cukup-panjang'
-    const fetchFn = (async (input: string | URL | Request) => {
-      const u = new URL(String(input))
-      if (u.hostname === 'www.googleapis.com') return Response.json({ id: 'f', name: 'IMG_9.jpg', mimeType: 'image/jpeg', thumbnailLink: 'https://lh3.googleusercontent.com/abc=s220' })
-      return new Response(PNG, { headers: { 'content-type': 'image/png' } })
-    }) as typeof fetch
+    const { fetchFn } = fakeDrive({ f: { name: 'IMG_9.jpg' }, g: { name: 'IMG_10.jpg' } })
     const storage = memoryStorage()
     const store = createDrizzleGalleryStore(db)
     const processor = createGalleryProcessor({ store, storage, drive: createDriveClient({ fetchFn }), log: () => undefined })
@@ -449,7 +446,7 @@ describe('alur penuh lewat HTTP dengan SQL asli', () => {
     const app = createApp({
       pingDb: async () => true,
       webOrigins: origins,
-      galleries: { store, processor, storage, log: () => {}, limiter: createRateLimiter(), folderSource: null },
+      galleries: { store, processor, storage, log: () => {}, limiter: createRateLimiter(), folderSource: { apiKey: API_KEY, fetchFn: fetchFn } },
       notifications: { store: createDrizzleNotificationStore(db), emailAvailable: false },
       client: { store, storage, limiter: createRateLimiter(), clientIp: () => '203.0.113.9' },
       auth: { store: createDrizzleAuthStore(db), google: null, jwtKey: secretKey('rahasia-uji-yang-panjang-sekali-0123456789'), cookieSecure: false, webOrigins: origins, limiter: createRateLimiter(), clientIp: () => '203.0.113.9' },
@@ -463,7 +460,7 @@ describe('alur penuh lewat HTTP dengan SQL asli', () => {
     const call = (t: string, method: string, p: string, body?: unknown) =>
       app.request(p, { method, headers: { Authorization: `Bearer ${t}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) })
 
-    const created = galleryCreated.parse(await (await call(A, 'POST', '/api/galleries', { title: 'Lewat HTTP', driveFileIds: ['f', 'g'], driveAccessToken: TOKEN })).json())
+    const created = galleryCreated.parse(await (await call(A, 'POST', '/api/galleries', { title: 'Lewat HTTP', folderLink: folderLinkFor(['f', 'g']) })).json())
     await processor.idle()
     const detail = (await (await call(A, 'GET', `/api/galleries/${created.id}`)).json()) as { status: string; progress: { ready: number } }
     expect(detail.status).toBe('ready')
@@ -571,11 +568,11 @@ describe('Kuota studio (SQL asli)', () => {
     const origins = ['http://localhost:5391']
     const store = createDrizzleGalleryStore(db)
     const storage = memoryStorage()
-    const processor = createGalleryProcessor({ store, storage, drive: createDriveClient({ fetchFn: async () => new Response('x', { status: 500 }), retryDelayMs: 0 }), log: () => undefined })
+    const processor = createGalleryProcessor({ store, storage, drive: createDriveClient({ fetchFn: fakeDrive({}).fetchFn, retryDelayMs: 0 }), log: () => undefined })
     const app = createApp({
       pingDb: async () => true,
       webOrigins: origins,
-      galleries: { store, processor, storage, log: () => {}, limiter: createRateLimiter(), folderSource: null },
+      galleries: { store, processor, storage, log: () => {}, limiter: createRateLimiter(), folderSource: { apiKey: API_KEY, fetchFn: fakeDrive({}).fetchFn } },
       notifications: { store: createDrizzleNotificationStore(db), emailAvailable: false },
       client: { store, storage, limiter: createRateLimiter(), clientIp: () => '203.0.113.9' },
       auth: { store: createDrizzleAuthStore(db), google: null, jwtKey: secretKey('rahasia-uji-yang-panjang-sekali-0123456789'), cookieSecure: false, webOrigins: origins, limiter: createRateLimiter(), clientIp: () => '203.0.113.9' },
@@ -587,10 +584,10 @@ describe('Kuota studio (SQL asli)', () => {
 
     expect(await (await call('GET', '/api/galleries/usage')).json()).toMatchObject({ plan: 'free', used: { galleries: 0, photos: 0 }, limits: { maxGalleries: 3, maxPhotos: 300 } })
     for (let i = 0; i < 3; i++) {
-      expect((await call('POST', '/api/galleries', { title: `G${i}`, driveFileIds: ['f', 'g'], driveAccessToken: 'x'.repeat(20) })).status).toBe(201)
+      expect((await call('POST', '/api/galleries', { title: `G${i}`, folderLink: folderLinkFor(['f', 'g']) })).status).toBe(201)
       await processor.idle()
     }
-    const denied = await call('POST', '/api/galleries', { title: 'Keempat', driveFileIds: ['f'], driveAccessToken: 'x'.repeat(20) })
+    const denied = await call('POST', '/api/galleries', { title: 'Keempat', folderLink: folderLinkFor(['f']) })
     expect(denied.status).toBe(403)
     expect(await denied.json()).toMatchObject({ code: 'quota_galleries', limit: 3, used: 3 })
     expect(await (await call('GET', '/api/galleries/usage')).json()).toMatchObject({ used: { galleries: 3, photos: 6 } })

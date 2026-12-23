@@ -3,7 +3,7 @@ import { authSession, galleryCreated, studioUsage } from '@memora/shared'
 import { hashPassword } from '../auth/password.js'
 import type { UserRecord } from '../auth/store.js'
 import { makeTestApp, post } from '../auth/testing.js'
-import { fakeDrive, GOOGLE_TOKEN } from './test-helpers.js'
+import { API_KEY, fakeDrive, folderLinkFor } from './test-helpers.js'
 
 const PASSWORD = 'kata-sandi-benar-123'
 let hash: string
@@ -23,7 +23,7 @@ const user = (n: 'a' | 'b'): UserRecord => ({
 const STUDIO_A = user('a').studioId
 
 async function setup() {
-  const t = makeTestApp({ users: [user('a'), user('b')], driveFetch: fakeDrive({}).fetchFn })
+  const t = makeTestApp({ driveApiKey: API_KEY, users: [user('a'), user('b')], driveFetch: fakeDrive({}).fetchFn })
   const tokenOf = async (n: 'a' | 'b') => authSession.parse(await (await post(t.app, '/api/auth/login', { email: `${n}@studio.test`, password: PASSWORD })).json()).accessToken
   const A = await tokenOf('a')
   const B = await tokenOf('b')
@@ -36,7 +36,7 @@ async function setup() {
   const ids = (n: number, tag = 'f') => Array.from({ length: n }, (_, i) => `${tag}${i}`)
   /** Buat galeri lalu tunggu pemrosesannya selesai, supaya batas "3 galeri diproses bersamaan" tidak ikut campur. */
   const create = async (token: string, photos = 2, over: Record<string, unknown> = {}) => {
-    const res = await req(token, 'POST', '/api/galleries', { title: 'Galeri', driveFileIds: ids(photos), driveAccessToken: GOOGLE_TOKEN, ...over })
+    const res = await req(token, 'POST', '/api/galleries', { title: 'Galeri', folderLink: folderLinkFor(ids(photos)), ...over })
     await t.processor.idle()
     return res
   }
@@ -51,7 +51,7 @@ describe('GET /api/galleries/usage', () => {
   })
   it('studio baru: paket Gratis, belum ada pemakaian, batas sesuai paket', async () => {
     const s = await setup()
-    expect(await s.usage(s.A)).toEqual({ plan: 'free', planName: 'Gratis', limits: { maxGalleries: 3, maxPhotos: 300 }, used: { galleries: 0, photos: 0 }, folderLinkEnabled: false })
+    expect(await s.usage(s.A)).toEqual({ plan: 'free', planName: 'Gratis', limits: { maxGalleries: 3, maxPhotos: 300 }, used: { galleries: 0, photos: 0 }, folderLinkEnabled: true })
   })
   it('menghitung galeri dan semua foto milik studio itu saja', async () => {
     const s = await setup()
@@ -86,10 +86,10 @@ describe('kuota saat membuat galeri', () => {
   it('Gratis: batas foto 300 di semua galeri; tepat di batas boleh, melebihi ditolak', async () => {
     const s = await setup()
     expect((await s.create(s.A, 200)).status).toBe(201)
-    const over = await s.create(s.A, 101, { driveFileIds: s.ids(101, 'g') })
+    const over = await s.create(s.A, 101, { folderLink: folderLinkFor(s.ids(101, 'g')) })
     expect(over.status).toBe(403)
     expect(await over.json()).toMatchObject({ code: 'quota_photos', limit: 300, used: 200 })
-    expect((await s.create(s.A, 100, { driveFileIds: s.ids(100, 'h') })).status).toBe(201)
+    expect((await s.create(s.A, 100, { folderLink: folderLinkFor(s.ids(100, 'h')) })).status).toBe(201)
     expect((await s.usage(s.A)).used).toEqual({ galleries: 2, photos: 300 })
   })
 
@@ -102,7 +102,7 @@ describe('kuota saat membuat galeri', () => {
 
   it('id Drive ganda dihitung sekali (yang dihitung jumlah foto sungguhan)', async () => {
     const s = await setup()
-    const res = await s.create(s.A, 0, { driveFileIds: [...s.ids(200), ...s.ids(200)] })
+    const res = await s.create(s.A, 0, { folderLink: folderLinkFor([...s.ids(200), ...s.ids(200)]) })
     expect(res.status).toBe(201)
     expect((await s.usage(s.A)).used.photos).toBe(200)
   })
@@ -128,7 +128,7 @@ describe('kuota saat membuat galeri', () => {
     s.galleryMem.setStudioPlan(STUDIO_A, 'pro')
     for (let i = 0; i < 4; i++) expect((await s.create(s.A)).status).toBe(201)
     s.galleryMem.setStudioPlan(STUDIO_A, 'unlimited')
-    expect((await s.create(s.A, 400, { driveFileIds: s.ids(400, 'u') })).status).toBe(201)
+    expect((await s.create(s.A, 400, { folderLink: folderLinkFor(s.ids(400, 'u')) })).status).toBe(201)
   })
 
   it('menurunkan paket tidak menghapus galeri yang ada, hanya menahan yang baru', async () => {
@@ -145,8 +145,8 @@ describe('kuota saat membuat galeri', () => {
     const s = await setup()
     for (let i = 0; i < 2; i++) await s.create(s.A)
     const rs = await Promise.all([
-      s.req(s.A, 'POST', '/api/galleries', { title: 'Balapan 1', driveFileIds: s.ids(1, 'x'), driveAccessToken: GOOGLE_TOKEN }),
-      s.req(s.A, 'POST', '/api/galleries', { title: 'Balapan 2', driveFileIds: s.ids(1, 'y'), driveAccessToken: GOOGLE_TOKEN }),
+      s.req(s.A, 'POST', '/api/galleries', { title: 'Balapan 1', folderLink: folderLinkFor(s.ids(1, 'x')) }),
+      s.req(s.A, 'POST', '/api/galleries', { title: 'Balapan 2', folderLink: folderLinkFor(s.ids(1, 'y')) }),
     ])
     expect(rs.map((r) => r.status).sort()).toEqual([201, 403])
     await s.processor.idle()

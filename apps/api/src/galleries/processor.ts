@@ -28,7 +28,7 @@ export interface ProcessorDeps {
 
 /**
  * Memproses galeri di dalam proses API: ambil thumbnail dari Drive, simpan ke storage, catat status per foto.
- * Token Google (atau API key) hanya ada di argumen fungsi ini; tidak disimpan di mana pun dan tidak masuk log.
+ * API key hanya ada di argumen fungsi ini; tidak disimpan di mana pun dan tidak masuk log.
  * Status per foto ada di database, jadi proses yang terputus bisa dicoba ulang. Belum memakai antrean (BullMQ).
  */
 export function createGalleryProcessor({ store, storage, drive, concurrency = 3, log = console.error }: ProcessorDeps) {

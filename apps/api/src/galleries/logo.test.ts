@@ -3,7 +3,7 @@ import { authSession, clientGalleryView, galleryCreated, MAX_LOGO_BYTES, studioL
 import { hashPassword } from '../auth/password.js'
 import type { UserRecord } from '../auth/store.js'
 import { makeTestApp, post } from '../auth/testing.js'
-import { fakeDrive, GOOGLE_TOKEN, PNG_1X1 } from './test-helpers.js'
+import { API_KEY, fakeDrive, folderLinkFor, PNG_1X1 } from './test-helpers.js'
 
 const PASSWORD = 'kata-sandi-benar-123'
 const STUDIO = '22222222-2222-4222-8222-222222222222'
@@ -18,7 +18,7 @@ const owner = (): UserRecord => ({
 })
 
 async function setup() {
-  const t = makeTestApp({ users: [owner()], driveFetch: fakeDrive({ f0: { name: 'IMG_000.jpg' } }).fetchFn })
+  const t = makeTestApp({ driveApiKey: API_KEY, users: [owner()], driveFetch: fakeDrive({ f0: { name: 'IMG_000.jpg' } }).fetchFn })
   const token = authSession.parse(await (await post(t.app, '/api/auth/login', { email: 'a@studio.test', password: PASSWORD })).json()).accessToken
   const auth = { Authorization: `Bearer ${token}` }
   const created = galleryCreated.parse(
@@ -26,7 +26,7 @@ async function setup() {
       await t.app.request('/api/galleries', {
         method: 'POST',
         headers: { ...auth, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title: 'Wedding', driveFileIds: ['f0'], driveAccessToken: GOOGLE_TOKEN }),
+        body: JSON.stringify({ title: 'Wedding', folderLink: folderLinkFor(['f0']) }),
       })
     ).json()
   )

@@ -11,8 +11,6 @@ export const clientToken = z.string().regex(/^[A-Za-z0-9_-]{32,}$/, 'token tidak
 export const createGalleryInput = z.object({
   title: z.string().trim().min(1).max(120),
   maxSelect: z.number().int().positive().max(5000).nullable().default(null),
-  /** ID file Google Drive yang dipilih fotografer. */
-  driveFileIds: z.array(z.string().min(1)).min(1).max(2000),
 });
 export type CreateGalleryInput = z.infer<typeof createGalleryInput>;
 
@@ -70,19 +68,11 @@ export * from './plans';
 export * from './invoice';
 export * from './drive';
 
-/**
- * Permintaan membuat galeri. `driveAccessToken` adalah token akses Google milik fotografer:
- * hanya dipakai server untuk mengambil foto saat memproses, tidak pernah disimpan.
- */
-export const createGalleryRequest = createGalleryInput.extend({
-  driveAccessToken: z.string().min(10).max(4096),
-});
-export type CreateGalleryRequest = z.infer<typeof createGalleryRequest>;
 
 /** Link folder Drive yang dibagikan "Siapa saja yang memiliki link". Server yang membaca isinya. */
 export const folderPreviewRequest = z.object({ folderLink: z.string().trim().min(1).max(500) });
 
-export const createFolderGalleryRequest = createGalleryInput.omit({ driveFileIds: true }).extend(folderPreviewRequest.shape);
+export const createFolderGalleryRequest = createGalleryInput.extend(folderPreviewRequest.shape);
 export type CreateFolderGalleryRequest = z.infer<typeof createFolderGalleryRequest>;
 
 /** Ringkasan isi folder sebelum galeri dibuat. Tidak memuat ID atau nama file. */
@@ -97,8 +87,6 @@ export const folderPreview = z.object({
 });
 export type FolderPreview = z.infer<typeof folderPreview>;
 
-/** Token tidak perlu untuk galeri dari link folder. */
-export const retryGalleryRequest = z.object({ driveAccessToken: z.string().min(10).max(4096).optional() });
 
 export const galleryCreated = z.object({ id: z.string(), clientToken: clientToken });
 export type GalleryCreated = z.infer<typeof galleryCreated>;

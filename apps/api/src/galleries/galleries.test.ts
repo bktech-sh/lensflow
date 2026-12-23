@@ -3,9 +3,8 @@ import { authSession, clientToken, galleryCreated, galleryDetail, galleryListIte
 import { hashPassword } from '../auth/password.js'
 import type { UserRecord } from '../auth/store.js'
 import { makeTestApp, post } from '../auth/testing.js'
-import { fakeDrive, GOOGLE_TOKEN, type FileSpec } from './test-helpers.js'
+import { API_KEY, fakeDrive, folderLinkFor, PNG_1X1, type FileSpec } from './test-helpers.js'
 import { galleryPrefix } from '../storage/index.js'
-import { PNG_1X1 } from './test-helpers.js'
 
 const PASSWORD = 'kata-sandi-benar-123'
 let hash: string
@@ -25,7 +24,7 @@ const user = (n: 'a' | 'b'): UserRecord => ({
 
 async function setup(files: Record<string, FileSpec> = { f1: {}, f2: {} }) {
   const drive = fakeDrive(files)
-  const t = makeTestApp({ users: [user('a'), user('b')], driveFetch: drive.fetchFn })
+  const t = makeTestApp({ driveApiKey: API_KEY, users: [user('a'), user('b')], driveFetch: drive.fetchFn })
   const tokenOf = async (n: 'a' | 'b') =>
     authSession.parse(await (await post(t.app, '/api/auth/login', { email: `${n}@studio.test`, password: PASSWORD })).json()).accessToken
   const A = await tokenOf('a')
@@ -37,7 +36,7 @@ async function setup(files: Record<string, FileSpec> = { f1: {}, f2: {} }) {
       ...(body ? { body: JSON.stringify(body) } : {}),
     })
   const create = async (token: string, over: Record<string, unknown> = {}) => {
-    const res = await req(token, 'POST', '/api/galleries', { title: 'Wedding Cila', driveFileIds: ['f1', 'f2'], driveAccessToken: GOOGLE_TOKEN, ...over })
+    const res = await req(token, 'POST', '/api/galleries', { title: 'Wedding Cila', folderLink: folderLinkFor(['f1', 'f2']), ...over })
     return res
   }
   return { ...t, drive, A, B, req, create }
@@ -75,7 +74,7 @@ describe('POST /api/galleries', () => {
     expect(s.storage.objects.get(`galleries/${created.id}/0.jpg`)?.contentType).toBe('image/png')
   })
 
-  it('token Google tidak pernah disimpan atau dikembalikan', async () => {
+  it('API key tidak pernah disimpan atau dikembalikan', async () => {
     const s = await setup()
     const res = await s.create(s.A)
     const created = galleryCreated.parse(await res.json())
@@ -83,12 +82,12 @@ describe('POST /api/galleries', () => {
     const detailText = await (await s.req(s.A, 'GET', `/api/galleries/${created.id}`)).text()
     const listText = await (await s.req(s.A, 'GET', '/api/galleries')).text()
     const stored = JSON.stringify([[...s.galleryMem.galleries.values()], [...s.galleryMem.photos.values()]])
-    for (const text of [JSON.stringify(created), detailText, listText, stored]) expect(text).not.toContain(GOOGLE_TOKEN)
+    for (const text of [JSON.stringify(created), detailText, listText, stored]) expect(text).not.toContain(API_KEY)
   })
 
   it('membuang ID file ganda dan menjaga urutan', async () => {
     const s = await setup({ f1: {}, f2: {} })
-    const created = galleryCreated.parse(await (await s.create(s.A, { driveFileIds: ['f2', 'f1', 'f2', 'f1'] })).json())
+    const created = galleryCreated.parse(await (await s.create(s.A, { folderLink: folderLinkFor(['f2', 'f1', 'f2', 'f1']) })).json())
     await s.processor.idle()
     const d = galleryDetail.parse(await (await s.req(s.A, 'GET', `/api/galleries/${created.id}`)).json())
     expect(d.photos.map((p) => p.name)).toEqual(['f2.jpg', 'f1.jpg'])
@@ -96,20 +95,23 @@ describe('POST /api/galleries', () => {
 
   it.each([
     ['judul kosong', { title: '  ' }],
-    ['tanpa foto', { driveFileIds: [] }],
-    ['lebih dari 2000 foto', { driveFileIds: Array.from({ length: 2001 }, (_, i) => `f${i}`) }],
+    ['tanpa link folder', { folderLink: undefined }],
+    ['daftar ID dan token cara lama', { folderLink: undefined, driveFileIds: ['f1'], driveAccessToken: 'ya29.token-lama-yang-tidak-dipakai' }],
+    ['link bukan Drive', { folderLink: 'https://evil.example/drive/folders/abc' }],
+    ['lebih dari 2000 foto', { folderLink: folderLinkFor(Array.from({ length: 2001 }, (_, i) => `f${i}`)) }],
     ['maxSelect negatif', { maxSelect: -1 }],
-    ['tanpa token Google', { driveAccessToken: undefined }],
   ])('menolak permintaan tidak valid: %s', async (_n, over) => {
     const s = await setup()
     const res = await s.create(s.A, over)
-    expect([400, 413]).toContain(res.status)
+    expect([400, 413, 422]).toContain(res.status)
     expect(s.galleryMem.galleries.size).toBe(0)
   })
 
   it('membatasi galeri yang diproses bersamaan per studio, tapi tidak mengganggu studio lain', async () => {
     const hang = new Promise<Response>(() => undefined)
-    const t = makeTestApp({ users: [user('a'), user('b')], driveFetch: (() => hang) as unknown as typeof fetch })
+    const drive = fakeDrive({ f1: {} })
+    const driveFetch = ((input: string | URL | Request, init?: RequestInit) => (String(input).includes('/files/f1?') ? hang : drive.fetchFn(input, init))) as typeof fetch
+    const t = makeTestApp({ driveApiKey: API_KEY, users: [user('a'), user('b')], driveFetch })
     const login = async (n: 'a' | 'b') =>
       authSession.parse(await (await post(t.app, '/api/auth/login', { email: `${n}@studio.test`, password: PASSWORD })).json()).accessToken
     const [A, B] = [await login('a'), await login('b')]
@@ -117,7 +119,7 @@ describe('POST /api/galleries', () => {
       t.app.request('/api/galleries', {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title: 'x', driveFileIds: ['f1'], driveAccessToken: GOOGLE_TOKEN }),
+        body: JSON.stringify({ title: 'x', folderLink: folderLinkFor(['f1']) }),
       })
     for (let i = 0; i < 3; i++) expect((await make(A)).status).toBe(201)
     expect((await make(A)).status).toBe(429)
@@ -140,7 +142,7 @@ describe('isolasi antar studio', () => {
     // jawaban sama persis dengan galeri yang memang tidak ada
     expect(await theirs.json()).toEqual(await missing.json())
 
-    expect((await s.req(s.B, 'POST', `/api/galleries/${created.id}/retry`, { driveAccessToken: GOOGLE_TOKEN })).status).toBe(404)
+    expect((await s.req(s.B, 'POST', `/api/galleries/${created.id}/retry`, {})).status).toBe(404)
     expect(await (await s.req(s.B, 'GET', '/api/galleries')).json()).toEqual([])
     expect(((await (await s.req(s.A, 'GET', '/api/galleries')).json()) as unknown[]).length).toBe(1)
   })
@@ -182,14 +184,14 @@ describe('kegagalan per foto', () => {
     expect(d.photos[1]).toMatchObject({ status: 'failed', error: 'thumbnail HTTP 404' })
 
     s.drive.files.f2 = {} // Drive sudah beres
-    const retry = await s.req(s.A, 'POST', `/api/galleries/${created.id}/retry`, { driveAccessToken: GOOGLE_TOKEN })
+    const retry = await s.req(s.A, 'POST', `/api/galleries/${created.id}/retry`, {})
     expect(retry.status).toBe(202)
     await s.processor.idle()
     d = galleryDetail.parse(await (await s.req(s.A, 'GET', `/api/galleries/${created.id}`)).json())
     expect(d.progress).toEqual({ total: 2, ready: 2, failed: 0 })
 
     // tidak ada yang gagal lagi
-    expect((await s.req(s.A, 'POST', `/api/galleries/${created.id}/retry`, { driveAccessToken: GOOGLE_TOKEN })).status).toBe(409)
+    expect((await s.req(s.A, 'POST', `/api/galleries/${created.id}/retry`, {})).status).toBe(409)
   })
 
   it('semua foto gagal: galeri ditandai gagal', async () => {
@@ -210,24 +212,15 @@ describe('kegagalan per foto', () => {
     expect(d.photos[0]?.error).toBe('bukan file foto')
   })
 
-  it('token Google kedaluwarsa: pesan menyuruh login ulang', async () => {
-    const s = await setup()
-    const res = await s.req(s.A, 'POST', '/api/galleries', { title: 'x', driveFileIds: ['f1'], driveAccessToken: 'token-kedaluwarsa-sudah-tidak-berlaku' })
-    const created = galleryCreated.parse(await res.json())
-    await s.processor.idle()
-    const d = galleryDetail.parse(await (await s.req(s.A, 'GET', `/api/galleries/${created.id}`)).json())
-    expect(d.photos[0]?.error).toMatch(/izin Google kedaluwarsa/)
-  })
-
-  it('thumbnail di host non-Google tidak pernah diambil dan token tidak bocor ke sana', async () => {
+  it('thumbnail di host non-Google tidak pernah diambil dan API key tidak bocor ke sana', async () => {
     const s = await setup({ f1: { thumb: 'evil' }, f2: {} })
     const created = galleryCreated.parse(await (await s.create(s.A)).json())
     await s.processor.idle()
     const d = galleryDetail.parse(await (await s.req(s.A, 'GET', `/api/galleries/${created.id}`)).json())
     expect(d.photos[0]).toMatchObject({ status: 'failed', error: 'alamat thumbnail tidak dikenali' })
     expect(s.drive.calls.some((c) => c.url.includes('evil.example'))).toBe(false)
-    // token hanya pernah dikirim ke API Google
-    for (const c of s.drive.calls.filter((c) => c.auth)) expect(new URL(c.url).hostname).toBe('www.googleapis.com')
+    // API key hanya pernah dikirim ke API Google
+    for (const c of s.drive.calls.filter((c) => c.apiKey)) expect(new URL(c.url).hostname).toBe('www.googleapis.com')
   })
 
   it('error storage tidak bocor ke fotografer', async () => {

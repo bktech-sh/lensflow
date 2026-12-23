@@ -2,11 +2,10 @@ import { randomBytes } from 'node:crypto'
 import { Hono, type MiddlewareHandler } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { z } from 'zod'
-import { createFolderGalleryRequest, createGalleryRequest, folderPreviewRequest, MAX_PHOTOS, parseFolderLink, PLANS, quotaMessage, retryGalleryRequest, setAccessInput, setMaxSelectInput, setGalleryClientInput, type FolderPreview, type GalleryCreated, type StudioUsage } from '@memora/shared'
+import { createFolderGalleryRequest, folderPreviewRequest, MAX_PHOTOS, parseFolderLink, PLANS, quotaMessage, setAccessInput, setMaxSelectInput, setGalleryClientInput, type FolderPreview, type GalleryCreated, type StudioUsage } from '@memora/shared'
 import type { RateLimiter } from '../auth/rate-limit.js'
 import type { AuthEnv } from '../auth/routes.js'
 import { galleryPrefix, imageKey, sniffImageType, type Storage } from '../storage/index.js'
-import type { DriveAuth } from './drive.js'
 import { FolderError, readFolder, type FolderSource } from './folder.js'
 import type { GalleryProcessor } from './processor.js'
 import type { GalleryStore } from './store.js'
@@ -100,30 +99,16 @@ export function createGalleryRoutes({ store, processor, storage, authenticate, l
     const clientId = chosen.data.clientId ?? null
     if (clientId && !(await store.getClient(studioId, clientId))) return c.json({ error: 'klien tidak ditemukan' }, 404)
 
-    let input: { title: string; maxSelect: number | null; sourceFolderId?: string }
-    let driveFileIds: string[]
-    let driveAuth: DriveAuth
-    if (typeof body === 'object' && body !== null && 'folderLink' in body) {
-      const parsed = createFolderGalleryRequest.safeParse(body)
-      if (!parsed.success) return c.json({ error: 'permintaan tidak valid' }, 400)
-      if (await isBusy(studioId)) return c.json({ error: BUSY }, 429)
-      // Daftar foto selalu dibaca ulang di server; ID dari browser tidak dipakai.
-      const opened = await openFolder(studioId, parsed.data.folderLink)
-      if ('error' in opened) return c.json({ error: opened.error }, opened.status)
-      const { ids, overLimit } = opened.folder.expansion
-      if (overLimit) return c.json({ error: `Lebih dari ${MAX_PHOTOS} foto. Pilih folder yang lebih kecil.` }, 422)
-      if (ids.length === 0) return c.json({ error: 'Tidak ada foto JPG, PNG, WebP, atau HEIC di folder itu.' }, 422)
-      input = { title: parsed.data.title, maxSelect: parsed.data.maxSelect, sourceFolderId: opened.folderId }
-      driveFileIds = ids
-      driveAuth = { apiKey: opened.apiKey }
-    } else {
-      const parsed = createGalleryRequest.safeParse(body)
-      if (!parsed.success) return c.json({ error: 'permintaan tidak valid' }, 400)
-      if (await isBusy(studioId)) return c.json({ error: BUSY }, 429)
-      input = { title: parsed.data.title, maxSelect: parsed.data.maxSelect }
-      driveFileIds = [...new Set(parsed.data.driveFileIds)]
-      driveAuth = parsed.data.driveAccessToken
-    }
+    const parsed = createFolderGalleryRequest.safeParse(body)
+    if (!parsed.success) return c.json({ error: 'permintaan tidak valid' }, 400)
+    if (await isBusy(studioId)) return c.json({ error: BUSY }, 429)
+    // Daftar foto selalu dibaca di server; ID dari browser tidak dipakai.
+    const opened = await openFolder(studioId, parsed.data.folderLink)
+    if ('error' in opened) return c.json({ error: opened.error }, opened.status)
+    const { ids: driveFileIds, overLimit } = opened.folder.expansion
+    if (overLimit) return c.json({ error: `Lebih dari ${MAX_PHOTOS} foto. Pilih folder yang lebih kecil.` }, 422)
+    if (driveFileIds.length === 0) return c.json({ error: 'Tidak ada foto JPG, PNG, WebP, atau HEIC di folder itu.' }, 422)
+    const input = { title: parsed.data.title, maxSelect: parsed.data.maxSelect, sourceFolderId: opened.folderId }
 
     const clientToken = randomBytes(24).toString('base64url')
     const made = await store.createWithinQuota(studioId, { ...input, clientId, clientToken }, driveFileIds)
@@ -132,7 +117,7 @@ export function createGalleryRoutes({ store, processor, storage, authenticate, l
       return c.json({ error: quotaMessage(made.plan, made.denial, driveFileIds.length), code: `quota_${made.denial.reason}`, limit: made.denial.limit, used: made.denial.used }, 403)
     }
     const gallery = made.gallery
-    processor.start(gallery.id, driveAuth)
+    processor.start(gallery.id, { apiKey: opened.apiKey })
     return c.json({ id: gallery.id, clientToken: gallery.clientToken } satisfies GalleryCreated, 201)
   })
 
@@ -227,19 +212,16 @@ export function createGalleryRoutes({ store, processor, storage, authenticate, l
     const id = idParam.safeParse(c.req.param('id'))
     const full = id.success ? await store.getForStudio(c.get('auth').studioId, id.data) : null
     if (!full) return c.json({ error: 'galeri tidak ditemukan' }, 404)
-    const parsed = retryGalleryRequest.safeParse(await c.req.json().catch(() => null))
-    if (!parsed.success) return c.json({ error: 'permintaan tidak valid' }, 400)
-
-    const driveAuth: DriveAuth | null =
-      full.gallery.sourceFolderId && folderSource ? { apiKey: folderSource.apiKey } : (parsed.data.driveAccessToken ?? null)
-    if (!driveAuth) return c.json({ error: full.gallery.sourceFolderId ? FOLDER_OFF : 'butuh izin Google untuk mencoba ulang' }, full.gallery.sourceFolderId ? 503 : 400)
+    // Galeri lama dari Google Picker (tanpa folder) tidak bisa dibaca ulang lagi.
+    if (!full.gallery.sourceFolderId) return c.json({ error: 'galeri ini tidak bisa dicoba ulang; buat galeri baru dari link folder' }, 409)
+    if (!folderSource) return c.json({ error: FOLDER_OFF }, 503)
 
     if (processor.isRunning(full.gallery.id) || full.gallery.status === 'processing') {
       return c.json({ error: 'galeri masih diproses' }, 409)
     }
     if ((await store.requeueFailedPhotos(full.gallery.id)) === 0) return c.json({ error: 'tidak ada foto yang gagal' }, 409)
     await store.updateGallery(full.gallery.id, { status: 'processing', error: null })
-    processor.start(full.gallery.id, driveAuth)
+    processor.start(full.gallery.id, { apiKey: folderSource.apiKey })
     return c.body(null, 202)
   })
 
