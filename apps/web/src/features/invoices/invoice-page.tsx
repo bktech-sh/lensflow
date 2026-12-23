@@ -2,18 +2,20 @@ import { useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Copy, Printer } from 'lucide-react'
 import { toast } from 'sonner'
-import { formatRupiah, INVOICE_STATUS_LABEL, publicInvoice, type PublicInvoice } from '@memora/shared'
+import { formatRupiah, publicInvoice, type PublicInvoice } from '@memora/shared'
 import { api, ApiError, apiUrl } from '@/lib/api'
 import { Logo } from '@/assets/logo'
 import { BrandTheme } from '@/components/brand-theme'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { LangSwitch, useText } from '../client/i18n'
 import { longDate, STATUS_CLASS } from './format'
 
 const base = (token: string) => `/api/i/${encodeURIComponent(token)}`
 
 export function InvoicePage({ token }: { token: string }) {
+  const t = useText()
   const { data, error, isPending, refetch } = useQuery({
     queryKey: ['public-invoice', token],
     queryFn: ({ signal }) => api(base(token), { auth: false, schema: publicInvoice, signal }),
@@ -25,7 +27,7 @@ export function InvoicePage({ token }: { token: string }) {
 
   if (isPending) {
     return (
-      <main className='mx-auto grid max-w-xl gap-4 p-4' aria-busy='true' aria-label='Memuat invoice'>
+      <main className='mx-auto grid max-w-xl gap-4 p-4' aria-busy='true' aria-label={t.loadingInvoice}>
         <Skeleton className='h-16 w-full' />
         <Skeleton className='h-72 w-full' />
       </main>
@@ -36,11 +38,11 @@ export function InvoicePage({ token }: { token: string }) {
     return (
       <main className='grid min-h-svh place-items-center px-6 text-center'>
         <div className='grid max-w-sm gap-2'>
-          <h1 className='font-serif text-2xl font-semibold'>{missing ? 'Invoice tidak ditemukan' : 'Invoice belum bisa dimuat'}</h1>
-          <p className='text-muted-foreground'>{missing ? 'Minta link terbaru ke fotografermu.' : 'Periksa koneksi internetmu.'}</p>
+          <h1 className='font-serif text-2xl font-semibold'>{missing ? t.invoiceNotFound : t.invoiceFailed}</h1>
+          <p className='text-muted-foreground'>{missing ? t.askLink : t.checkConnection}</p>
           {!missing && (
             <Button className='mx-auto mt-2' onClick={() => refetch()}>
-              Coba lagi
+              {t.tryAgain}
             </Button>
           )}
         </div>
@@ -50,16 +52,17 @@ export function InvoicePage({ token }: { token: string }) {
   return <Invoice token={token} data={data} />
 }
 
-async function copy(number: string) {
+async function copy(number: string, ok: string, failed: string) {
   try {
     await navigator.clipboard.writeText(number)
-    toast.success('Nomor disalin.')
+    toast.success(ok)
   } catch {
-    toast.error('Tidak bisa menyalin. Tahan nomornya untuk menyalin.')
+    toast.error(failed)
   }
 }
 
 function Invoice({ token, data }: { token: string; data: PublicInvoice }) {
+  const t = useText()
   const rest = Math.max(0, data.total - data.paid)
   const hasPayment = data.payment.accounts.length > 0 || data.payment.qris !== null
 
@@ -72,16 +75,17 @@ function Invoice({ token, data }: { token: string; data: PublicInvoice }) {
           <p className='truncate font-serif text-2xl font-semibold'>{data.studio}</p>
           <p className='text-sm text-muted-foreground'>Invoice {data.number}</p>
         </div>
-        <Badge className={STATUS_CLASS[data.status]}>{INVOICE_STATUS_LABEL[data.status]}</Badge>
+        <Badge className={STATUS_CLASS[data.status]}>{t.status[data.status]}</Badge>
+        <LangSwitch />
       </header>
 
       <section className='grid gap-4 rounded-xl border bg-card p-4 sm:p-5'>
         <dl className='grid grid-cols-2 gap-3 text-sm'>
           {[
-            ...(data.clientName ? [['Untuk', data.clientName]] : []),
-            ['Galeri', data.title],
-            ['Tanggal', longDate(data.createdAt)],
-            ['Jatuh tempo', data.dueDate ? longDate(data.dueDate) : '-'],
+            ...(data.clientName ? [[t.forClient, data.clientName]] : []),
+            [t.gallery, data.title],
+            [t.date, longDate(data.createdAt, t.locale)],
+            [t.due, data.dueDate ? longDate(data.dueDate, t.locale) : '-'],
           ].map(([label, value]) => (
             <div key={label}>
               <dt className='text-muted-foreground'>{label}</dt>
@@ -101,18 +105,18 @@ function Invoice({ token, data }: { token: string; data: PublicInvoice }) {
           </tbody>
           <tfoot>
             <tr className='border-t-2'>
-              <th className='py-2 text-left font-medium'>Total</th>
+              <th className='py-2 text-left font-medium'>{t.total}</th>
               <td className='text-right font-medium'>{formatRupiah(data.total)}</td>
             </tr>
             <tr>
-              <th className='text-left font-normal text-muted-foreground'>Sudah dibayar</th>
+              <th className='text-left font-normal text-muted-foreground'>{t.paid}</th>
               <td className='text-right text-muted-foreground'>{formatRupiah(data.paid)}</td>
             </tr>
           </tfoot>
         </table>
 
         <div className='rounded-lg bg-primary/10 p-4 text-center text-primary'>
-          <p className='text-sm'>{rest > 0 ? 'Sisa tagihan' : 'Lunas, terima kasih'}</p>
+          <p className='text-sm'>{rest > 0 ? t.outstanding : t.paidThanks}</p>
           <p className='font-serif text-4xl font-semibold lining-nums tabular-nums'>{formatRupiah(rest)}</p>
         </div>
         {data.note && <p className='text-sm whitespace-pre-line'>{data.note}</p>}
@@ -120,7 +124,7 @@ function Invoice({ token, data }: { token: string; data: PublicInvoice }) {
 
       {rest > 0 && hasPayment && (
         <section className='grid justify-items-center gap-3 rounded-xl border bg-card p-4 text-center'>
-          <h2 className='font-serif text-xl font-semibold'>Cara bayar</h2>
+          <h2 className='font-serif text-xl font-semibold'>{t.howToPay}</h2>
           {data.payment.accounts.length > 0 && (
             <ul className='grid w-full gap-2 text-left'>
               {data.payment.accounts.map((a, i) => (
@@ -128,31 +132,31 @@ function Invoice({ token, data }: { token: string; data: PublicInvoice }) {
                   <div className='min-w-0'>
                     <p className='text-sm text-muted-foreground'>{a.bank}</p>
                     <p className='font-medium break-all tabular-nums select-all'>{a.number}</p>
-                    {a.holder && <p className='text-sm text-muted-foreground'>a.n. {a.holder}</p>}
+                    {a.holder && <p className='text-sm text-muted-foreground'>{t.holder(a.holder)}</p>}
                   </div>
-                  <Button size='sm' variant='outline' className='print:hidden' aria-label={`Salin nomor ${a.bank}`} onClick={() => copy(a.number)}>
-                    <Copy /> Salin
+                  <Button size='sm' variant='outline' className='print:hidden' aria-label={t.copyNumber(a.bank)} onClick={() => copy(a.number, t.copied, t.copyFailed)}>
+                    <Copy /> {t.copy}
                   </Button>
                 </li>
               ))}
             </ul>
           )}
           {data.payment.qris && <img src={apiUrl(`${base(token)}/qris?v=${data.payment.qris}`)} alt='QRIS studio' className='w-full max-w-64 rounded-md border' />}
-          <p className='text-sm text-muted-foreground'>Setelah bayar, kirim buktinya ke {data.studio}.</p>
+          <p className='text-sm text-muted-foreground'>{t.sendProof(data.studio)}</p>
         </section>
       )}
 
       <div className='flex flex-wrap justify-center gap-2 print:hidden'>
         {data.gallery && (
           <Button asChild>
-            <a href={`/s/${data.gallery}`}>Buka galeri foto</a>
+            <a href={`/s/${data.gallery}`}>{t.openGallery}</a>
           </Button>
         )}
         <Button variant='outline' onClick={() => window.print()}>
-          <Printer /> Cetak atau simpan PDF
+          <Printer /> {t.print}
         </Button>
       </div>
-      {data.locked && <p className='text-center text-sm text-muted-foreground print:hidden'>Galeri foto terbuka setelah pembayaranmu dicatat studio.</p>}
+      {data.locked && <p className='text-center text-sm text-muted-foreground print:hidden'>{t.unlocksAfter}</p>}
 
       <footer className='flex items-center justify-center gap-2 pt-2 font-serif text-muted-foreground'>
         <Logo className='size-4' aria-hidden /> Memora

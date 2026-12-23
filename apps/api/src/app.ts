@@ -43,7 +43,7 @@ export function createApp({ pingDb, webOrigins, auth, galleries, client, notific
     createClientBookRoutes({ store: galleries.store, authenticate: requireAuth({ store: auth.store, jwtKey: auth.jwtKey, ...(auth.now ? { now: auth.now } : {}) }) })
   );
 
-  app.route('/api/i', createPublicInvoiceRoutes({ store: client.store, storage: client.storage, limiter: client.limiter, clientIp: client.clientIp }));
+  app.route('/api/i', createPublicInvoiceRoutes({ store: client.store, storage: client.storage, limiter: client.limiter, clientIp: client.clientIp, webOrigin: webOrigins[0] ?? '' }));
   app.route(
     '/api/invoices',
     createInvoiceRoutes({ store: galleries.store, ...(auth.now ? { now: auth.now } : {}), authenticate: requireAuth({ store: auth.store, jwtKey: auth.jwtKey, ...(auth.now ? { now: auth.now } : {}) }) })

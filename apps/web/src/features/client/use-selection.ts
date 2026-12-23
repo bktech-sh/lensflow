@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import type { ClientGalleryView, SelectionResult } from '@memora/shared'
 import { ApiError } from '@/lib/api'
 import { saveSelection, submitSelection } from './client-api'
+import { useText } from './i18n'
 import { sameSelection, toggleSelection } from './selection-logic'
 
 export type SaveState = 'idle' | 'saving' | 'saved' | 'error'
@@ -16,6 +17,7 @@ export const viewKey = (token: string) => ['client-view', token] as const
  */
 export function useSelection(token: string, view: ClientGalleryView, onNotice: (msg: string) => void) {
   const qc = useQueryClient()
+  const t = useText()
   const [selected, setSelected] = useState<number[]>(view.selected)
   const [saveState, setSaveState] = useState<SaveState>('idle')
   const [submitting, setSubmitting] = useState(false)
@@ -55,7 +57,8 @@ export function useSelection(token: string, view: ClientGalleryView, onNotice: (
         } else if (e instanceof ApiError && (e.status === 422 || e.status === 400 || e.status === 409)) {
           // Server menolak (batas, foto tidak valid, galeri belum siap): kembali ke keadaan server.
           dirty.current = false
-          onNotice(e.message)
+          // Pesan server berbahasa Indonesia; klien melihat teks sesuai bahasanya.
+          onNotice(t.rejected)
           await qc.invalidateQueries({ queryKey: viewKey(token) })
           setSaveState('idle')
         } else {
@@ -65,7 +68,7 @@ export function useSelection(token: string, view: ClientGalleryView, onNotice: (
     })()
     inflight.current = run
     return run
-  }, [token, applyResult, onNotice, qc])
+  }, [token, applyResult, onNotice, qc, t])
 
   const schedule = useCallback(() => {
     if (timer.current) clearTimeout(timer.current)
@@ -132,19 +135,19 @@ export function useSelection(token: string, view: ClientGalleryView, onNotice: (
       await flush()
       if (dirty.current) {
         // Simpanan gagal: jangan kirim pilihan yang belum tersimpan.
-        onNotice('Pilihan belum tersimpan. Periksa koneksi lalu coba kirim lagi.')
+        onNotice(t.notSaved)
         return false
       }
       applyResult(await submitSelection(token))
       return true
     } catch (e) {
       if (e instanceof ApiError && e.status === 403) await qc.invalidateQueries({ queryKey: viewKey(token) })
-      else onNotice(e instanceof ApiError ? e.message : 'Gagal mengirim. Coba lagi.')
+      else onNotice(t.sendFailed)
       return false
     } finally {
       setSubmitting(false)
     }
-  }, [flush, applyResult, token, onNotice, qc])
+  }, [flush, applyResult, token, onNotice, qc, t])
 
   return { selected, saveState, submitting, toggle, retry, submit }
 }

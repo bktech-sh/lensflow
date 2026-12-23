@@ -7,6 +7,7 @@ import type { AuthEnv } from '../auth/routes.js'
 import type { RateLimiter } from '../auth/rate-limit.js'
 import type { GalleryStore, InvoiceByToken, InvoiceRow } from '../galleries/store.js'
 import { logoKey, qrisKey, sniffImageType, type Storage } from '../storage/index.js'
+import { invoicePreviewHtml } from '../galleries/share-preview.js'
 import { invoiceView } from './views.js'
 
 const owner = (v: InvoiceRow): OwnerInvoice => {
@@ -60,12 +61,13 @@ export interface PublicInvoiceDeps {
   storage: Storage
   limiter: RateLimiter
   clientIp: (c: Context) => string
+  webOrigin: string
 }
 
 const WINDOW_MS = 15 * 60 * 1000
 
 /** Halaman invoice publik. Satu-satunya kunci adalah token di URL, dengan aturan yang sama seperti link galeri. */
-export function createPublicInvoiceRoutes({ store, storage, limiter, clientIp }: PublicInvoiceDeps) {
+export function createPublicInvoiceRoutes({ store, storage, limiter, clientIp, webOrigin }: PublicInvoiceDeps) {
   const app = new Hono()
 
   app.use('*', async (c, next) => {
@@ -108,6 +110,11 @@ export function createPublicInvoiceRoutes({ store, storage, limiter, clientIp }:
     if (!bytes || !type) return c.json({ error: 'gambar tidak ditemukan' }, 404)
     return c.body(new Uint8Array(bytes), 200, { 'Content-Type': type, 'Cache-Control': 'private, max-age=86400' })
   }
+  app.get('/:token/og', async (c) => {
+    const f = await load(c)
+    const invoice = f instanceof Response ? null : { number: invoiceView(f.invoice).number, title: f.title, studio: f.studioName }
+    return c.html(invoicePreviewHtml(webOrigin, c.req.param('token'), invoice))
+  })
   app.get('/:token/logo', async (c) => {
     const f = await load(c)
     return f instanceof Response ? f : image(c, f.studioLogo ? logoKey(f.studioId) : null)

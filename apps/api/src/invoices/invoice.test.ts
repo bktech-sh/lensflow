@@ -77,6 +77,18 @@ describe('invoice', () => {
     expect(publicInvoice.parse(await (await s.app.request(`/api/i/${v.token}`)).json()).gallery).toBeNull()
   })
 
+  it('pratinjau link untuk WhatsApp: nomor, studio, judul; tanpa nominal', async () => {
+    const s = await setup()
+    const v = await s.invoice()
+    const html = await (await s.app.request(`/api/i/${v.token}/og`)).text()
+    expect(html).toContain('Invoice INV-2026-001 · Studio')
+    expect(html).toContain('Wedding. Rincian tagihan')
+    expect(html).toContain('/og-invoice.png')
+    expect(html).toContain(`/i/${v.token}`)
+    expect(html).not.toMatch(/2\.500\.000|2500000/)
+    expect(await (await s.app.request(`/api/i/${'z'.repeat(32)}/og`)).text()).toContain('Memora: invoice')
+  })
+
   it('studio lain tidak bisa membaca, mengubah, atau menghapus', async () => {
     const s = await setup()
     await s.invoice()

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Heart, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { imageUrl } from './client-api'
+import { useText } from './i18n'
 
 interface Props {
   token: string
@@ -15,6 +16,7 @@ interface Props {
 }
 
 export function Lightbox({ token, order, index, selected, onIndex, onClose, onToggle }: Props) {
+  const t = useText()
   const n = order[index]!
   const closeRef = useRef<HTMLButtonElement>(null)
   const touch = useRef<{ x: number; y: number } | null>(null)
@@ -71,18 +73,18 @@ export function Lightbox({ token, order, index, selected, onIndex, onClose, onTo
       data-lightbox
       role='dialog'
       aria-modal='true'
-      aria-label={`Foto ${n + 1}`}
+      aria-label={t.photo(n + 1)}
       className='fixed inset-0 z-50 flex flex-col bg-black/95 text-white'
       onTouchStart={(e) => {
-        const t = e.touches[0]
-        touch.current = t ? { x: t.clientX, y: t.clientY } : null
+        const p = e.touches[0]
+        touch.current = p ? { x: p.clientX, y: p.clientY } : null
       }}
       onTouchEnd={(e) => {
         const start = touch.current
-        const t = e.changedTouches[0]
+        const p = e.changedTouches[0]
         touch.current = null
-        if (!start || !t) return
-        const dx = t.clientX - start.x, dy = t.clientY - start.y
+        if (!start || !p) return
+        const dx = p.clientX - start.x, dy = p.clientY - start.y
         if (Math.abs(dx) > 50 && Math.abs(dy) < 80) go(dx < 0 ? 1 : -1)
       }}
     >
@@ -95,7 +97,7 @@ export function Lightbox({ token, order, index, selected, onIndex, onClose, onTo
           type='button'
           onClick={onClose}
           className='grid size-11 place-items-center rounded-full bg-white/10 hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none'
-          aria-label='Tutup'
+          aria-label={t.close}
         >
           <X className='size-5' />
         </button>
@@ -107,7 +109,7 @@ export function Lightbox({ token, order, index, selected, onIndex, onClose, onTo
         <img
           key={n}
           src={imageUrl(token, n, 'full')}
-          alt={`Foto ${n + 1}`}
+          alt={t.photo(n + 1)}
           onLoad={() => setLoaded(true)}
           className={cn('relative max-h-full max-w-full object-contain transition-opacity duration-200 motion-reduce:transition-none', loaded ? 'opacity-100' : 'opacity-0')}
           draggable={false}
@@ -116,7 +118,7 @@ export function Lightbox({ token, order, index, selected, onIndex, onClose, onTo
           type='button'
           onClick={() => go(-1)}
           disabled={index === 0}
-          aria-label='Foto sebelumnya'
+          aria-label={t.previous}
           className='absolute start-2 hidden size-12 place-items-center rounded-full bg-white/10 hover:bg-white/20 disabled:opacity-30 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none sm:grid'
         >
           <ChevronLeft className='size-6' />
@@ -125,7 +127,7 @@ export function Lightbox({ token, order, index, selected, onIndex, onClose, onTo
           type='button'
           onClick={() => go(1)}
           disabled={index === order.length - 1}
-          aria-label='Foto berikutnya'
+          aria-label={t.next}
           className='absolute end-2 hidden size-12 place-items-center rounded-full bg-white/10 hover:bg-white/20 disabled:opacity-30 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none sm:grid'
         >
           <ChevronRight className='size-6' />
@@ -143,7 +145,7 @@ export function Lightbox({ token, order, index, selected, onIndex, onClose, onTo
           )}
         >
           <Heart className={cn('size-5', picked && 'fill-favorite text-favorite')} />
-          {picked ? 'Dipilih' : 'Pilih foto ini'}
+          {picked ? t.selected : t.pickThis}
         </button>
       </div>
     </div>

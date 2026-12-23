@@ -6,6 +6,11 @@
       "has": [{ "type": "header", "key": "user-agent", "value": ".*(WhatsApp|facebookexternalhit|Facebot|Twitterbot|TelegramBot|Slackbot|Discordbot|LinkedInBot).*" }],
       "destination": "https://api.memora.bktech.id/api/s/:token/og"
     },
+    {
+      "source": "/i/:token",
+      "has": [{ "type": "header", "key": "user-agent", "value": ".*(WhatsApp|facebookexternalhit|Facebot|Twitterbot|TelegramBot|Slackbot|Discordbot|LinkedInBot).*" }],
+      "destination": "https://api.memora.bktech.id/api/i/:token/og"
+    },
     { "source": "/(.*)", "destination": "/index.html" }
   ],
   "headers": [

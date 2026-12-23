@@ -4,6 +4,7 @@ import { Check, Loader2, Undo2, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { imageUrl } from './client-api'
+import { useText } from './i18n'
 import { swipeQueue, type Decision } from './swipe-logic'
 
 /** Geser sejauh ini (piksel) dianggap keputusan; kurang dari itu kartu kembali. */
@@ -24,6 +25,7 @@ interface Props {
 }
 
 export function SwipeMode({ token, photos, selected, maxSelect, decisions, onDecisions, onToggle, onClose, submit }: Props) {
+  const t = useText()
   const queue = swipeQueue(photos, selected, decisions)
   const current = queue[0]
   const full = maxSelect !== null && selected.size >= maxSelect
@@ -81,13 +83,12 @@ export function SwipeMode({ token, photos, selected, maxSelect, decisions, onDec
       <Dialog.Portal>
         <Dialog.Content onKeyDown={onKeyDown} aria-describedby={undefined} className='fixed inset-0 z-50 flex flex-col bg-background outline-none'>
           <div className='mx-auto flex w-full max-w-lg items-center justify-between gap-2 px-4 py-3'>
-            <Dialog.Title className='font-serif text-xl font-semibold'>{reviewing ? 'Pilihanmu' : 'Geser Pilih'}</Dialog.Title>
+            <Dialog.Title className='font-serif text-xl font-semibold'>{reviewing ? t.yourPicks : t.swipeMode}</Dialog.Title>
             <span className='ms-auto text-sm font-medium tabular-nums' aria-live='polite'>
-              {selected.size}
-              {maxSelect !== null && ` / ${maxSelect}`} dipilih
+              {t.pickedShort(selected.size, maxSelect)}
             </span>
             <Dialog.Close asChild>
-              <Button variant='ghost' size='icon' className='size-11 rounded-full' aria-label='Tutup'>
+              <Button variant='ghost' size='icon' className='size-11 rounded-full' aria-label={t.close}>
                 <X className='size-5' />
               </Button>
             </Dialog.Close>
@@ -97,7 +98,7 @@ export function SwipeMode({ token, photos, selected, maxSelect, decisions, onDec
             <>
               <div className='mx-auto min-h-0 w-full max-w-lg flex-1 overflow-y-auto px-4'>
                 <p className='mb-3 text-sm text-muted-foreground'>
-                  {full ? 'Batas sudah penuh.' : current === undefined ? 'Semua foto sudah dilihat.' : ''} {picked.length > 0 && 'Ketuk foto untuk melepas.'}
+                  {full ? t.full : current === undefined ? t.allSeen : ''} {picked.length > 0 && t.tapToRemove}
                 </p>
                 <ul className='grid grid-cols-3 gap-2 p-1'>
                   {picked.map((n) => (
@@ -105,7 +106,7 @@ export function SwipeMode({ token, photos, selected, maxSelect, decisions, onDec
                       <button
                         type='button'
                         onClick={() => onToggle(n)}
-                        aria-label={`Lepas foto ${n + 1}`}
+                        aria-label={t.remove(n + 1)}
                         className='relative block aspect-square w-full overflow-hidden rounded-md bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
                       >
                         <img src={imageUrl(token, n, 'thumb')} alt='' loading='lazy' className='size-full object-cover' />
@@ -124,12 +125,12 @@ export function SwipeMode({ token, photos, selected, maxSelect, decisions, onDec
                 </Button>
                 {!done && (
                   <Button variant='outline' className='h-11 rounded-full' onClick={() => setReviewing(false)}>
-                    Lanjut pilih
+                    {t.keepPicking}
                   </Button>
                 )}
                 {!full && current === undefined && decisions.some((d) => !d.picked) && (
                   <Button variant='outline' className='h-11 rounded-full' onClick={() => (onDecisions(decisions.filter((d) => d.picked)), setReviewing(false))}>
-                    Lihat lagi yang dilewati
+                    {t.seeSkipped}
                   </Button>
                 )}
               </div>
@@ -165,7 +166,7 @@ export function SwipeMode({ token, photos, selected, maxSelect, decisions, onDec
                   >
                     {/* Thumbnail tampil dulu (sudah di-cache dari grid), versi besar menimpanya saat selesai dimuat. */}
                     <img src={imageUrl(token, current, 'thumb')} alt='' aria-hidden draggable={false} className='absolute inset-0 size-full object-contain' />
-                    <img src={imageUrl(token, current, 'full')} alt={`Foto ${current + 1}`} draggable={false} className='absolute inset-0 size-full object-contain' />
+                    <img src={imageUrl(token, current, 'full')} alt={t.photo(current + 1)} draggable={false} className='absolute inset-0 size-full object-contain' />
                     {(drag !== 0 || leaving) && (
                       // Cap besar di tengah kartu: jelas terlihat walau dipicu dari tombol.
                       <span
@@ -182,18 +183,18 @@ export function SwipeMode({ token, photos, selected, maxSelect, decisions, onDec
                   </div>
                 </div>
                 <div className='mx-auto flex w-full max-w-lg items-center justify-center gap-5 px-4 py-4 pb-[max(1rem,env(safe-area-inset-bottom))]'>
-                  <Button variant='outline' className='size-16 rounded-full' onClick={() => decide(false)} aria-label='Lewati foto ini'>
+                  <Button variant='outline' className='size-16 rounded-full' onClick={() => decide(false)} aria-label={t.skipThis}>
                     <X className='size-7' />
                   </Button>
-                  <Button variant='ghost' size='icon' className='size-12 rounded-full' onClick={undo} disabled={!last} aria-label='Batalkan keputusan terakhir'>
+                  <Button variant='ghost' size='icon' className='size-12 rounded-full' onClick={undo} disabled={!last} aria-label={t.undo}>
                     <Undo2 className='size-5' />
                   </Button>
-                  <Button className='size-16 rounded-full' onClick={() => decide(true)} aria-label='Pilih foto ini'>
+                  <Button className='size-16 rounded-full' onClick={() => decide(true)} aria-label={t.pickThis}>
                     <Check className='size-7' />
                   </Button>
                 </div>
                 <button type='button' onClick={() => setReviewing(true)} className='mx-auto mb-3 text-sm text-muted-foreground underline underline-offset-2'>
-                  Lihat pilihanmu
+                  {t.seePicks}
                 </button>
               </>
             )

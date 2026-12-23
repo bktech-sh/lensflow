@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState, useMemo } from 'react'
+import { isClientPage } from '@/lib/client-page'
 import { getCookie, setCookie, removeCookie } from '@/lib/cookies'
 
 type Theme = 'dark' | 'light' | 'system'
@@ -43,14 +44,17 @@ export function ThemeProvider({
   )
 
   // Optimized: Memoize the resolved theme calculation to prevent unnecessary re-computations
+  // Halaman klien selalu terang, apa pun pengaturan HP-nya. Halaman itu dibuka lewat muat penuh.
+  const forceLight = isClientPage(window.location.pathname)
   const resolvedTheme = useMemo((): ResolvedTheme => {
+    if (forceLight) return 'light'
     if (theme === 'system') {
       return window.matchMedia('(prefers-color-scheme: dark)').matches
         ? 'dark'
         : 'light'
     }
     return theme as ResolvedTheme
-  }, [theme])
+  }, [theme, forceLight])
 
   useEffect(() => {
     const root = window.document.documentElement
@@ -62,7 +66,7 @@ export function ThemeProvider({
     }
 
     const handleChange = () => {
-      if (theme === 'system') {
+      if (theme === 'system' && !forceLight) {
         const systemTheme = mediaQuery.matches ? 'dark' : 'light'
         applyTheme(systemTheme)
       }
@@ -73,7 +77,7 @@ export function ThemeProvider({
     mediaQuery.addEventListener('change', handleChange)
 
     return () => mediaQuery.removeEventListener('change', handleChange)
-  }, [theme, resolvedTheme])
+  }, [theme, resolvedTheme, forceLight])
 
   const setTheme = (theme: Theme) => {
     setCookie(storageKey, theme, THEME_COOKIE_MAX_AGE)

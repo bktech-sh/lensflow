@@ -7,8 +7,8 @@ export const STATUS_CLASS: Record<InvoiceStatus, string> = {
 }
 
 /** "2027-01-10" → "10 Januari 2027", tanpa digeser zona waktu. */
-export const longDate = (ymd: string) =>
-  new Date(`${ymd.slice(0, 10)}T12:00:00`).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })
+export const longDate = (ymd: string, locale = 'id-ID') =>
+  new Date(`${ymd.slice(0, 10)}T12:00:00`).toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric' })
 
 /** Angka rupiah dari ketikan bebas. */
 export const toAmount = (text: string) => Math.min(Number(text.replace(/\D/g, '') || 0), 1_000_000_000)

@@ -10,6 +10,7 @@ import { BrandTheme } from '@/components/brand-theme'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { fetchView, imageUrl, logoUrl } from './client-api'
+import { LangSwitch, useText } from './i18n'
 import { Lightbox } from './lightbox'
 import type { Decision } from './swipe-logic'
 import { SwipeMode } from './swipe-mode'
@@ -24,7 +25,10 @@ function BrandBar({ studio }: { studio?: string }) {
           <Logo className='size-6' aria-hidden />
           Memora
         </span>
-        {studio && <span className='truncate text-sm text-muted-foreground'>{studio}</span>}
+        <div className='flex min-w-0 items-center gap-3'>
+          {studio && <span className='truncate text-sm text-muted-foreground'>{studio}</span>}
+          <LangSwitch />
+        </div>
       </div>
     </div>
   )
@@ -68,6 +72,7 @@ function Centered({ title, children }: { title: string; children?: React.ReactNo
 }
 
 export function ClientGalleryPage({ token }: { token: string }) {
+  const t = useText()
   const { data, error, isPending, refetch } = useQuery({
     queryKey: viewKey(token),
     queryFn: ({ signal }) => fetchView(token, signal),
@@ -82,7 +87,7 @@ export function ClientGalleryPage({ token }: { token: string }) {
 
   if (isPending) {
     return (
-      <main aria-busy='true' aria-label='Memuat galeri'>
+      <main aria-busy='true' aria-label={t.loadingGallery}>
         <BrandBar />
         <div className='mx-auto max-w-6xl p-4'>
         <Skeleton className='mb-6 h-8 w-56' />
@@ -97,18 +102,18 @@ export function ClientGalleryPage({ token }: { token: string }) {
   }
   if (error instanceof ApiError && error.status === 404) {
     return (
-      <Centered title='Galeri tidak ditemukan'>
-        <p className='text-muted-foreground'>Link ini tidak valid atau sudah tidak aktif. Minta link terbaru ke fotografermu.</p>
+      <Centered title={t.notFound}>
+        <p className='text-muted-foreground'>{t.notFoundText}</p>
       </Centered>
     )
   }
   if (error instanceof ApiError && error.status === 402) {
     return (
-      <Centered title='Menunggu pembayaran'>
-        <p className='text-muted-foreground'>Galeri fotomu sudah siap. Akan terbuka setelah pembayaran dicatat fotografer.</p>
+      <Centered title={t.waitingPayment}>
+        <p className='text-muted-foreground'>{t.waitingPaymentText}</p>
         {error.payment && (
           <Button asChild className='mx-auto mt-2'>
-            <a href={`/i/${encodeURIComponent(error.payment)}`}>Lihat invoice</a>
+            <a href={`/i/${encodeURIComponent(error.payment)}`}>{t.viewInvoice}</a>
           </Button>
         )}
       </Centered>
@@ -117,24 +122,24 @@ export function ClientGalleryPage({ token }: { token: string }) {
   if (error instanceof ApiError && error.status === 403) {
     // Fotografer menutup akses. Juga berlaku bila ditutup saat klien sedang membuka galeri (simpanan ditolak, lalu data dimuat ulang).
     return (
-      <Centered title='Galeri sedang ditutup'>
-        <p className='text-muted-foreground'>Akses ke galeri ini ditutup sementara oleh fotografer. Pilihan yang sudah tersimpan tidak hilang. Hubungi fotografermu untuk membukanya lagi.</p>
+      <Centered title={t.closed}>
+        <p className='text-muted-foreground'>{t.closedText}</p>
       </Centered>
     )
   }
   if (error instanceof ApiError && error.status === 429) {
     return (
-      <Centered title='Terlalu banyak permintaan'>
-        <p className='text-muted-foreground'>Tunggu beberapa menit lalu muat ulang halaman ini.</p>
+      <Centered title={t.tooMany}>
+        <p className='text-muted-foreground'>{t.tooManyText}</p>
       </Centered>
     )
   }
   if (error || !data) {
     return (
-      <Centered title='Galeri belum bisa dimuat'>
-        <p className='text-muted-foreground'>Periksa koneksi internetmu.</p>
+      <Centered title={t.loadFailed}>
+        <p className='text-muted-foreground'>{t.checkConnection}</p>
         <Button className='mx-auto mt-2' onClick={() => refetch()}>
-          Coba lagi
+          {t.tryAgain}
         </Button>
       </Centered>
     )
@@ -143,6 +148,7 @@ export function ClientGalleryPage({ token }: { token: string }) {
 }
 
 function Gallery({ token, view }: { token: string; view: ClientGalleryView }) {
+  const t = useText()
   const notice = useCallback((msg: string) => toast.error(msg), [])
   const { selected, saveState, submitting, toggle, retry, submit } = useSelection(token, view, notice)
   const [onlyPicked, setOnlyPicked] = useState(false)
@@ -183,7 +189,7 @@ function Gallery({ token, view }: { token: string; view: ClientGalleryView }) {
   }, [open, order.length])
 
   const press = (n: number) => {
-    if (toggle(n) === 'limit') toast.message(`Batas pilihan ${view.maxSelect} foto sudah tercapai. Lepas satu foto untuk memilih yang lain.`)
+    if (toggle(n) === 'limit') toast.message(t.limit(view.maxSelect))
     setJustSent(false)
   }
 
@@ -192,13 +198,13 @@ function Gallery({ token, view }: { token: string; view: ClientGalleryView }) {
   const atLimit = view.maxSelect !== null && selected.length >= view.maxSelect
   const failed = view.progress.failed
 
-  const sendLabel = !sent ? 'Kirim pilihan' : dirtyAfterSend ? 'Kirim ulang' : 'Terkirim'
+  const sendLabel = !sent ? t.send : dirtyAfterSend ? t.resend : t.sent
   const canSend = selected.length > 0 && (!sent || dirtyAfterSend) && view.status === 'ready'
 
   const doSubmit = async () => {
     if (await submit()) {
       setJustSent(true)
-      toast.success('Pilihanmu sudah dikirim ke fotografer.')
+      toast.success(t.sentToast)
     }
   }
 
@@ -211,7 +217,7 @@ function Gallery({ token, view }: { token: string; view: ClientGalleryView }) {
         <div className='min-w-0'>
           <h1 className='font-serif text-3xl leading-tight font-semibold tracking-tight text-balance'>{view.title}</h1>
           <p className='mt-1 text-sm text-muted-foreground tabular-nums'>
-            <span className='font-medium text-foreground'>{view.studio}</span> · {view.photos.length} foto
+            <span className='font-medium text-foreground'>{view.studio}</span> · {t.photos(view.photos.length)}
           </p>
         </div>
       </header>
@@ -220,16 +226,16 @@ function Gallery({ token, view }: { token: string; view: ClientGalleryView }) {
         {view.status === 'processing' && (
           <div role='status' className='mb-4 flex items-center gap-2 rounded-lg border bg-muted/50 p-3 text-sm'>
             <Loader2 className='size-4 animate-spin motion-reduce:animate-none' />
-            Foto sedang disiapkan ({view.progress.ready} dari {view.progress.total}). Foto baru muncul otomatis.
+            {t.preparing(view.progress.ready, view.progress.total)}
           </div>
         )}
         {view.status === 'ready' && failed > 0 && (
           <p className='mb-4 rounded-lg border bg-muted/50 p-3 text-sm text-muted-foreground'>
-            {failed} foto belum bisa ditampilkan. Kabari fotografermu bila ada foto yang kurang.
+            {t.someFailed(failed)}
           </p>
         )}
         {view.status === 'failed' && view.photos.length === 0 && (
-          <p className='rounded-lg border p-4 text-sm'>Foto belum bisa ditampilkan. Hubungi fotografermu.</p>
+          <p className='rounded-lg border p-4 text-sm'>{t.allFailed}</p>
         )}
 
         <ul ref={listRef} className='scroll-mt-2 columns-2 gap-2 sm:columns-3 lg:columns-4'>
@@ -245,11 +251,11 @@ function Gallery({ token, view }: { token: string; view: ClientGalleryView }) {
                     picked && 'ring-2 ring-primary ring-offset-2 ring-offset-background'
                   )}
                   style={p.w && p.h ? { aspectRatio: `${p.w} / ${p.h}` } : { aspectRatio: '3 / 2' }}
-                  aria-label={`Perbesar foto ${p.n + 1}`}
+                  aria-label={t.enlarge(p.n + 1)}
                 >
                   <img
                     src={imageUrl(token, p.n, 'thumb')}
-                    alt={`Foto ${p.n + 1}`}
+                    alt={t.photo(p.n + 1)}
                     loading='lazy'
                     decoding='async'
                     className='size-full object-cover'
@@ -259,7 +265,7 @@ function Gallery({ token, view }: { token: string; view: ClientGalleryView }) {
                   type='button'
                   onClick={() => press(p.n)}
                   aria-pressed={picked}
-                  aria-label={picked ? `Batal pilih foto ${p.n + 1}` : `Pilih foto ${p.n + 1}`}
+                  aria-label={picked ? t.unpick(p.n + 1) : t.pick(p.n + 1)}
                   className='absolute end-1 bottom-1 grid size-11 place-items-center rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
                 >
                   <span className={cn('grid size-8 place-items-center rounded-full shadow ring-1 ring-black/10', picked ? 'bg-white' : 'bg-white/85')}>
@@ -270,16 +276,16 @@ function Gallery({ token, view }: { token: string; view: ClientGalleryView }) {
             )
           })}
         </ul>
-        {view.status === 'ready' && view.photos.length === 0 && <p className='py-16 text-center text-muted-foreground'>Belum ada foto yang bisa ditampilkan.</p>}
+        {view.status === 'ready' && view.photos.length === 0 && <p className='py-16 text-center text-muted-foreground'>{t.empty}</p>}
       </div>
 
       <footer className='mx-auto mt-10 flex max-w-6xl flex-col items-center gap-1 px-4 text-center text-xs text-muted-foreground'>
         <span className='flex items-center gap-1.5'>
           <Logo className='size-4' aria-hidden />
-          Galeri dibuat dengan <span className='font-serif text-sm font-semibold text-foreground'>Memora</span>
+          {t.madeWith} <span className='font-serif text-sm font-semibold text-foreground'>Memora</span>
         </span>
         <a href='/privacy' target='_blank' rel='noopener noreferrer' className='underline underline-offset-2 hover:text-foreground'>
-          Kebijakan privasi
+          {t.privacy}
         </a>
       </footer>
 
@@ -288,7 +294,7 @@ function Gallery({ token, view }: { token: string; view: ClientGalleryView }) {
           // Kanan bawah, tepat di atas bar kirim: terjangkau jempol dan ikut tampil di posisi gulir mana pun.
           <div className='pointer-events-none absolute inset-x-0 bottom-full mx-auto flex max-w-6xl justify-end gap-2 px-4 pb-3'>
             <Button className='pointer-events-auto h-12 rounded-full bg-secondary px-5 text-secondary-foreground shadow-lg hover:bg-secondary/90' onClick={() => setSwiping(true)}>
-              <Layers /> Geser Pilih
+              <Layers /> {t.swipeMode}
             </Button>
             {selected.length > 0 && (
             <Button
@@ -298,7 +304,7 @@ function Gallery({ token, view }: { token: string; view: ClientGalleryView }) {
               className='pointer-events-auto h-12 rounded-full bg-background/95 px-5 shadow-lg backdrop-blur dark:bg-background/95'
             >
               <Heart className={cn(onlyPicked && 'fill-favorite text-favorite')} />
-              {onlyPicked ? 'Tampilkan semua' : 'Pilihanmu'}
+              {onlyPicked ? t.showAll : t.yourPicks}
             </Button>
             )}
           </div>
@@ -311,26 +317,25 @@ function Gallery({ token, view }: { token: string; view: ClientGalleryView }) {
         <div className='mx-auto flex max-w-6xl items-center gap-3 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]'>
           <div className='min-w-0 flex-1'>
             <p className={cn('text-sm font-medium tabular-nums', atLimit && 'text-primary')} aria-live='polite'>
-              {selected.length}
-              {view.maxSelect !== null ? ` / ${view.maxSelect}` : ''} foto dipilih
+              {t.picked(selected.length, view.maxSelect)}
             </p>
             <p className='truncate text-xs text-muted-foreground' role='status'>
-              {saveState === 'saving' && 'Menyimpan…'}
+              {saveState === 'saving' && t.saving}
               {saveState === 'error' && (
                 <button type='button' onClick={retry} className='inline-flex items-center gap-1 text-destructive underline underline-offset-2'>
-                  <CloudOff className='size-3' /> Belum tersimpan. Ketuk untuk coba lagi
+                  <CloudOff className='size-3' /> {t.saveFailed}
                 </button>
               )}
               {(saveState === 'saved' || saveState === 'idle') &&
                 (justSent
-                  ? 'Terkirim ke fotografer'
+                  ? t.justSent
                   : dirtyAfterSend
-                    ? 'Ada perubahan yang belum dikirim'
+                    ? t.unsentChanges
                     : sent
-                      ? 'Pilihanmu sudah terkirim. Kamu masih bisa mengubahnya.'
+                      ? t.alreadySent
                       : saveState === 'saved'
-                        ? 'Tersimpan otomatis'
-                        : 'Pilihan tersimpan otomatis')}
+                        ? t.saved
+                        : t.autoSaves)}
             </p>
           </div>
           <Button onClick={doSubmit} disabled={!canSend || submitting} className='h-11 min-w-32 rounded-full'>
