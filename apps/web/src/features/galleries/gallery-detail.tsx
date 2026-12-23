@@ -23,7 +23,7 @@ import { Cover, panel } from './dashboard'
 import { PhotoPreview } from './photo-preview'
 import { WhatsappIcon } from '@/assets/whatsapp-icon'
 import { ClientSelect } from '@/features/clients/client-select'
-import { clientUrl, selectedFileNames, selectionSummary, whatsappUrl } from './share'
+import { clientUrl, selectedFileNames, selectionStatus, whatsappUrl } from './share'
 
 const STATUS = {
   processing: { label: 'Diproses', className: 'bg-warning/15 text-warning' },
@@ -37,7 +37,7 @@ async function copy(text: string, ok: string) {
     toast.success(ok)
     return true
   } catch {
-    toast.error('Tidak bisa menyalin. Salin manual dari kolomnya.')
+    toast.error('Tidak bisa menyalin. Salin manual dari daftarnya.')
     return false
   }
 }
@@ -61,6 +61,9 @@ function CopyButton({ text, label, done }: { text: string; label: string; done: 
     </Button>
   )
 }
+
+/** Mis. "23 Des 2026, 14.05", dalam zona waktu perangkat. */
+const waktu = (iso: string) => new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso))
 
 export function GalleryDetailPage({ id }: { id: string }) {
   const { data, error, isPending, refetch } = useQuery({
@@ -259,29 +262,55 @@ function Detail({ g }: { g: GalleryDetail }) {
           </div>
       </section>
 
-      <section className={cn(panel, 'grid gap-3 p-4')}>
-          <div>
+      <section className={cn(panel, 'grid gap-4 p-4')}>
+          <div className='flex flex-wrap items-center justify-between gap-2'>
             <h3 className='font-serif text-xl font-semibold'>Pilihan klien</h3>
-            <p className='text-sm text-muted-foreground' role='status'>
-              {selectionSummary(g, picked.length)}
-              {g.maxSelect !== null && ` Batas ${g.maxSelect} foto.`}
-            </p>
+            <Badge role='status' className={selectionStatus(g, picked.length).className}>
+              {selectionStatus(g, picked.length).label}
+            </Badge>
           </div>
-          {picked.length > 0 && (
-            <>
-              <textarea
-                readOnly
-                value={names}
-                rows={Math.min(10, picked.length + 1)}
-                onFocus={(e) => e.currentTarget.select()}
-                aria-label='Nama file yang dipilih klien'
-                className='w-full resize-y rounded-md border bg-background p-3 font-mono text-sm'
-              />
-              <div className='flex flex-wrap items-center gap-2'>
-                <CopyButton text={names} label='Salin nama file' done={`${picked.length} nama file disalin`} />
-                <span className='text-sm text-muted-foreground'>Tempel di pencarian Lightroom.</span>
+
+          <div className='grid gap-2'>
+            <p className='text-sm text-muted-foreground tabular-nums'>
+              <span className='font-serif text-3xl font-semibold text-foreground lining-nums'>{picked.length}</span>
+              {g.maxSelect !== null ? ` / ${g.maxSelect}` : ''} foto dipilih
+            </p>
+            {g.maxSelect !== null && (
+              <div className='h-1.5 overflow-hidden rounded-full bg-muted' aria-hidden>
+                <div className='h-full rounded-full bg-primary' style={{ width: `${Math.min(100, (picked.length / g.maxSelect) * 100)}%` }} />
               </div>
-            </>
+            )}
+          </div>
+
+          {(g.submittedAt || g.selectionUpdatedAt) && (
+            <dl className='grid grid-cols-2 divide-x rounded-lg border text-sm tabular-nums'>
+              {[
+                { label: 'Terakhir dikirim', iso: g.submittedAt },
+                { label: 'Terakhir diubah', iso: g.selectionUpdatedAt },
+              ].map(({ label, iso }) => (
+                <div key={label} className='px-3 py-2'>
+                  <dt className='text-xs text-muted-foreground'>{label}</dt>
+                  <dd className='font-medium'>{iso ? waktu(iso) : '-'}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+
+          {picked.length > 0 && (
+            <div className='overflow-hidden rounded-lg border'>
+              <div className='flex items-center justify-between gap-2 border-b bg-muted/50 py-1.5 ps-3 pe-1.5'>
+                <span className='text-sm font-medium'>Nama file</span>
+                <CopyButton text={names} label='Salin semua' done={`${picked.length} nama file disalin`} />
+              </div>
+              <ol className='max-h-56 divide-y overflow-y-auto font-mono text-sm' tabIndex={0} aria-label='Nama file yang dipilih klien'>
+                {names.split('\n').map((name, i) => (
+                  <li key={`${i}-${name}`} className='flex gap-3 px-3 py-1.5'>
+                    <span className='w-6 shrink-0 text-end text-muted-foreground tabular-nums'>{i + 1}</span>
+                    <span className='min-w-0 break-all select-all'>{name}</span>
+                  </li>
+                ))}
+              </ol>
+            </div>
           )}
       </section>
         </div>

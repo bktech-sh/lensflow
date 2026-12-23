@@ -246,6 +246,7 @@ describe('terlihat oleh fotografer', () => {
     const auth = { headers: { Authorization: `Bearer ${s.A}` } }
     const detail = galleryDetail.parse(await (await s.app.request(`/api/galleries/${g.id}`, auth)).json())
     expect(detail.submittedPositions).toEqual([0, 1])
+    expect(detail.selectionUpdatedAt).toEqual(expect.any(String))
     expect(detail.changedSinceSubmit).toBe(true)
     expect(detail.photos.filter((p) => p.selected).map((p) => p.name)).toEqual(['IMG_001.jpg', 'IMG_003.jpg'])
     const list = (await (await s.app.request('/api/galleries', auth)).json()) as Array<{ selectedCount: number; changedSinceSubmit: boolean }>

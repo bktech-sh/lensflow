@@ -37,6 +37,7 @@ export function toDetail({ gallery: g, photos, selectedPositions, client }: Gall
     source: g.sourceFolderId ? 'link' : 'picker',
     accessClosed: g.accessClosedAt !== null,
     submittedAt: g.submittedAt?.toISOString() ?? null,
+    selectionUpdatedAt: g.selectionUpdatedAt?.toISOString() ?? null,
     changedSinceSubmit: changedSinceSubmit(g.submittedAt, g.submittedPositions, selectedPositions),
     progress: {
       total: photos.length,

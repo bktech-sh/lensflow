@@ -16,6 +16,7 @@ export function createMemoryGalleryStore() {
     return row
   }
   const studioNames = new Map<string, string>()
+  const studioLogos = new Map<string, string>()
   const studioPlans = new Map<string, PlanId>()
   const planOf = (studioId: string): PlanId => studioPlans.get(studioId) ?? 'free'
   const inGallery = (id: string) => [...phs.values()].filter((p) => p.galleryId === id).sort((a, b) => a.position - b.position)
@@ -45,7 +46,7 @@ export function createMemoryGalleryStore() {
     async insertGallery(studioId, input, driveFileIds) {
       const g: GalleryRow = {
         id: randomUUID(), studioId, sourceFolderId: null, ...input, clientId: input.clientId ?? null, status: 'processing', error: null,
-        submittedAt: null, submittedPositions: null, accessClosedAt: null, createdAt: new Date(Date.now() + gals.size),
+        submittedAt: null, submittedPositions: null, selectionUpdatedAt: null, accessClosedAt: null, createdAt: new Date(Date.now() + gals.size),
       }
       gals.set(g.id, g)
       driveFileIds.forEach((driveFileId, position) => {
@@ -69,16 +70,24 @@ export function createMemoryGalleryStore() {
       const ids = new Set(mine.map((g) => g.id))
       return { plan: planOf(studioId), galleries: mine.length, photos: [...phs.values()].filter((p) => ids.has(p.galleryId)).length }
     },
+    async getStudioLogo(studioId) {
+      return studioLogos.get(studioId) ?? null
+    },
+    async setStudioLogo(studioId, version) {
+      if (version) studioLogos.set(studioId, version)
+      else studioLogos.delete(studioId)
+    },
     async getByClientToken(token): Promise<GalleryByToken | null> {
       const g = [...gals.values()].find((x) => x.clientToken === token)
       if (!g) return null
-      return { gallery: g, studioName: studioNames.get(g.studioId) ?? 'Studio', photos: inGallery(g.id), selectedPositions: [...(picks.get(g.id) ?? [])] }
+      return { gallery: g, studioName: studioNames.get(g.studioId) ?? 'Studio', studioLogo: studioLogos.get(g.studioId) ?? null, photos: inGallery(g.id), selectedPositions: [...(picks.get(g.id) ?? [])] }
     },
     async replaceSelection(galleryId, positions, now) {
       const ready = new Set(inGallery(galleryId).filter((p) => p.status === 'ready').map((p) => p.position))
       const kept = [...new Set(positions)].filter((n) => ready.has(n)).sort((a, b) => a - b)
       picks.set(galleryId, new Set(kept))
-      void now
+      const g = gals.get(galleryId)
+      if (g) g.selectionUpdatedAt = now
       return kept
     },
     async submitSelection(galleryId, now) {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { GalleryDetail } from '@memora/shared'
-import { clientUrl, selectedFileNames, selectionSummary, whatsappUrl } from './share'
+import { clientUrl, selectedFileNames, selectionStatus, whatsappUrl } from './share'
 
 type P = GalleryDetail['photos'][number]
 const photo = (position: number, name: string | null, selected: boolean): P => ({ position, name, status: 'ready', error: null, width: 1, height: 1, selected })
@@ -37,12 +37,12 @@ describe('selectedFileNames', () => {
   })
 })
 
-describe('selectionSummary', () => {
-  it('membedakan belum memilih, belum kirim, terkirim, dan diubah setelah kirim', () => {
-    expect(selectionSummary({ submittedAt: null, changedSinceSubmit: false }, 0)).toMatch(/belum memilih/)
-    expect(selectionSummary({ submittedAt: null, changedSinceSubmit: false }, 3)).toMatch(/belum menekan Kirim/)
-    expect(selectionSummary({ submittedAt: 'x', changedSinceSubmit: false }, 3)).toMatch(/sudah mengirim 3/)
-    expect(selectionSummary({ submittedAt: 'x', changedSinceSubmit: true }, 4)).toMatch(/mengubah pilihan/)
+describe('selectionStatus', () => {
+  it('membedakan belum memilih, belum dikirim, terkirim, dan diubah', () => {
+    expect(selectionStatus({ submittedAt: null, changedSinceSubmit: false }, 0).label).toBe('Belum memilih')
+    expect(selectionStatus({ submittedAt: null, changedSinceSubmit: false }, 3).label).toBe('Belum dikirim')
+    expect(selectionStatus({ submittedAt: 'x', changedSinceSubmit: false }, 3).label).toBe('Terkirim')
+    expect(selectionStatus({ submittedAt: 'x', changedSinceSubmit: true }, 4).label).toBe('Diubah setelah kirim')
   })
 })
 

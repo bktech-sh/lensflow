@@ -3,8 +3,9 @@ import { bodyLimit } from 'hono/body-limit'
 import { z } from 'zod'
 import { clientToken, setSelectionInput, type ClientGalleryView, type SelectionResult } from '@memora/shared'
 import type { RateLimiter } from '../auth/rate-limit.js'
-import { imageKey, sniffImageType, type Storage } from '../storage/index.js'
+import { imageKey, logoKey, sniffImageType, type Storage } from '../storage/index.js'
 import type { GalleryByToken, GalleryStore } from './store.js'
+import { sharePreviewHtml } from './share-preview.js'
 import { changedSinceSubmit } from './views.js'
 
 export interface ClientDeps {
@@ -13,6 +14,8 @@ export interface ClientDeps {
   limiter: RateLimiter
   clientIp: (c: Context) => string
   now?: () => Date
+  /** Alamat web, untuk tautan dan gambar di pratinjau link. */
+  webOrigin: string
   /** Dipanggil setelah pilihan klien pertama kali dikirim atau berubah. Galatnya tidak boleh memengaruhi klien. */
   onSelectionSubmitted?: (e: { studioId: string; galleryId: string }) => Promise<void> | void
 }
@@ -25,6 +28,7 @@ export function toClientView(g: GalleryByToken): ClientGalleryView {
   return {
     title: gallery.title,
     studio: studioName,
+    logo: g.studioLogo,
     status: gallery.status,
     progress: {
       total: photos.length,
@@ -45,7 +49,7 @@ export function toClientView(g: GalleryByToken): ClientGalleryView {
  * tidak ada cookie (tidak ada CSRF), tebakan token dibatasi per IP, dan semua jawaban tidak boleh di-cache bersama
  * atau diindeks mesin pencari.
  */
-export function createClientRoutes({ store, storage, limiter, clientIp, now = () => new Date(), onSelectionSubmitted }: ClientDeps) {
+export function createClientRoutes({ store, storage, limiter, clientIp, webOrigin, now = () => new Date(), onSelectionSubmitted }: ClientDeps) {
   const app = new Hono()
 
   app.use('*', async (c, next) => {
@@ -91,6 +95,22 @@ export function createClientRoutes({ store, storage, limiter, clientIp, now = ()
     const type = bytes ? sniffImageType(bytes) : null
     if (!bytes || !type) return c.json({ error: 'foto tidak ditemukan' }, 404)
     // Foto tidak berubah setelah siap, jadi boleh di-cache di browser klien (bukan di cache bersama).
+    return c.body(new Uint8Array(bytes), 200, { 'Content-Type': type, 'Cache-Control': 'private, max-age=86400' })
+  })
+
+  app.get('/:token/og', async (c) => {
+    const g = await load(c)
+    const gallery = g instanceof Response ? null : { title: g.gallery.title, studio: g.studioName }
+    return c.html(sharePreviewHtml(webOrigin, c.req.param('token'), gallery))
+  })
+
+  app.get('/:token/logo', async (c) => {
+    const g = await load(c)
+    if (g instanceof Response) return g
+    const bytes = g.studioLogo ? await storage.get(logoKey(g.gallery.studioId)) : null
+    const type = bytes ? sniffImageType(bytes) : null
+    if (!bytes || !type) return c.json({ error: 'logo tidak ditemukan' }, 404)
+    // URL di halaman klien memuat versi logo, jadi aman di-cache di browser.
     return c.body(new Uint8Array(bytes), 200, { 'Content-Type': type, 'Cache-Control': 'private, max-age=86400' })
   })
 

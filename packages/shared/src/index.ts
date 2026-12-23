@@ -37,6 +37,8 @@ export type SelectionResult = z.infer<typeof selectionResult>;
 export const clientGalleryView = z.object({
   title: z.string(),
   studio: z.string(),
+  /** Versi logo studio; null bila belum ada. Default: API lama belum mengirimnya. */
+  logo: z.string().nullable().default(null),
   status: processingStatus,
   progress: z.object({ total: z.number(), ready: z.number(), failed: z.number() }),
   maxSelect: z.number().nullable(),
@@ -46,6 +48,11 @@ export const clientGalleryView = z.object({
   changedSinceSubmit: z.boolean(),
 });
 export type ClientGalleryView = z.infer<typeof clientGalleryView>;
+
+/** Batas ukuran berkas logo studio yang diterima server. Web mengecilkan gambar dulu sebelum mengirim. */
+export const MAX_LOGO_BYTES = 500 * 1024;
+export const studioLogo = z.object({ version: z.string().nullable() });
+export type StudioLogo = z.infer<typeof studioLogo>;
 
 export * from './auth';
 export * from './plans';
@@ -98,6 +105,8 @@ export const galleryDetail = z.object({
   /** True bila fotografer menutup akses: link klien menolak semua permintaan. */
   accessClosed: z.boolean(),
   submittedAt: z.string().nullable(),
+  /** Kapan klien terakhir mengubah pilihan. Default: API lama belum mengirimnya. */
+  selectionUpdatedAt: z.string().nullable().default(null),
   changedSinceSubmit: z.boolean(),
   progress: z.object({ total: z.number(), ready: z.number(), failed: z.number() }),
   photos: z.array(

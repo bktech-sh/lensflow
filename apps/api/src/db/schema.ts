@@ -20,6 +20,8 @@ export const studios = pgTable('studios', {
   /** Email penerima notifikasi (klien kirim pilihan). Null = notifikasi mati. Diisi sendiri oleh fotografer di Pengaturan. */
   notifyEmail: text('notify_email'),
   plan: studioPlan('plan').notNull().default('free'),
+  /** Versi logo studio. Null bila belum unggah. Berkasnya di storage, versi dipakai agar cache browser ikut berganti. */
+  logoVersion: text('logo_version'),
   createdAt: createdAt(),
 }, (t) => [uniqueIndex('studios_slug_uq').on(t.slug)]).enableRLS();
 

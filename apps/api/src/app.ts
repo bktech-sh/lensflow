@@ -7,6 +7,7 @@ import { createClientBookRoutes } from './clients/routes.js';
 import { createGalleryRoutes, type GalleryDeps } from './galleries/routes.js';
 import { createClientRoutes, type ClientDeps } from './galleries/client-routes.js';
 import { createNotificationRoutes, type NotificationRouteDeps } from './notifications/routes.js';
+import { createStudioRoutes } from './studio/routes.js';
 
 export interface AppDeps {
   /** Mengembalikan true bila database menjawab. Disuntikkan agar mudah diuji. */
@@ -14,7 +15,7 @@ export interface AppDeps {
   webOrigins: string[];
   auth: AuthDeps;
   galleries: Omit<GalleryDeps, 'authenticate'>;
-  client: ClientDeps;
+  client: Omit<ClientDeps, 'webOrigin'>;
   notifications: Omit<NotificationRouteDeps, 'authenticate'>;
 }
 
@@ -28,7 +29,7 @@ export function createApp({ pingDb, webOrigins, auth, galleries, client, notific
   app.use('/api/*', cors({ origin: webOrigins, credentials: true }));
 
   app.route('/api/auth', createAuthRoutes(auth));
-  app.route('/api/s', createClientRoutes(client));
+  app.route('/api/s', createClientRoutes({ ...client, webOrigin: webOrigins[0] ?? '' }));
   app.route(
     '/api/galleries',
     createGalleryRoutes({ ...galleries, authenticate: requireAuth({ store: auth.store, jwtKey: auth.jwtKey, ...(auth.now ? { now: auth.now } : {}) }) })
@@ -37,6 +38,11 @@ export function createApp({ pingDb, webOrigins, auth, galleries, client, notific
   app.route(
     '/api/clients',
     createClientBookRoutes({ store: galleries.store, authenticate: requireAuth({ store: auth.store, jwtKey: auth.jwtKey, ...(auth.now ? { now: auth.now } : {}) }) })
+  );
+
+  app.route(
+    '/api/studio',
+    createStudioRoutes({ store: galleries.store, storage: galleries.storage, authenticate: requireAuth({ store: auth.store, jwtKey: auth.jwtKey, ...(auth.now ? { now: auth.now } : {}) }) })
   );
 
   app.route(

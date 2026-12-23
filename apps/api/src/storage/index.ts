@@ -159,6 +159,10 @@ export function memoryStorage(): Storage & { objects: Map<string, { body: Buffer
   }
 }
 
+/** Logo satu studio. Satu berkas per studio; unggah baru menimpa yang lama. */
+export const studioPrefix = (studioId: string) => `studios/${studioId}/`
+export const logoKey = (studioId: string) => `${studioPrefix(studioId)}logo`
+
 /** Semua gambar satu galeri ada di bawah prefix ini. Garis miring di akhir menjaga galeri lain yang awalnya mirip. */
 export const galleryPrefix = (galleryId: string) => `galleries/${galleryId}/`
 

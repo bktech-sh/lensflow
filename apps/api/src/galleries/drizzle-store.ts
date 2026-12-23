@@ -15,6 +15,7 @@ const galleryCols = {
   clientToken: galleries.clientToken,
   submittedAt: galleries.submittedAt,
   submittedPositions: galleries.submittedPositions,
+  selectionUpdatedAt: galleries.selectionUpdatedAt,
   accessClosedAt: galleries.accessClosedAt,
   sourceFolderId: galleries.sourceFolderId,
   createdAt: galleries.createdAt,
@@ -121,18 +122,26 @@ export function createDrizzleGalleryStore(db: Db): GalleryStore {
       return { plan: (studio?.plan ?? 'free') as PlanId, galleries: g?.n ?? 0, photos: p?.n ?? 0 }
     },
 
+    async getStudioLogo(studioId) {
+      const [row] = await db.select({ v: studios.logoVersion }).from(studios).where(eq(studios.id, studioId)).limit(1)
+      return row?.v ?? null
+    },
+    async setStudioLogo(studioId, version) {
+      await db.update(studios).set({ logoVersion: version }).where(eq(studios.id, studioId))
+    },
+
     async getByClientToken(token): Promise<GalleryByToken | null> {
       const [row] = await db
-        .select({ ...galleryCols, studioName: studios.name })
+        .select({ ...galleryCols, studioName: studios.name, studioLogo: studios.logoVersion })
         .from(galleries)
         .innerJoin(studios, eq(studios.id, galleries.studioId))
         .where(eq(galleries.clientToken, token))
         .limit(1)
       if (!row) return null
-      const { studioName, ...gallery } = row
+      const { studioName, studioLogo, ...gallery } = row
       const rows: PhotoRow[] = await db.select(photoCols).from(photos).where(eq(photos.galleryId, gallery.id)).orderBy(photos.position)
       const picked = await selectedByGallery(eq(galleries.id, gallery.id))
-      return { gallery, studioName, photos: rows, selectedPositions: picked.get(gallery.id) ?? [] }
+      return { gallery, studioName, studioLogo, photos: rows, selectedPositions: picked.get(gallery.id) ?? [] }
     },
 
     replaceSelection(galleryId, positions, now) {

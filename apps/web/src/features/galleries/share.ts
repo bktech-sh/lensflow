@@ -20,9 +20,14 @@ export function selectedFileNames(photos: GalleryDetail['photos']): string {
     .join('\n')
 }
 
-export function selectionSummary(g: Pick<GalleryDetail, 'submittedAt' | 'changedSinceSubmit'>, selectedCount: number): string {
-  if (!g.submittedAt) return selectedCount > 0 ? `Klien sudah memilih ${selectedCount} foto, tapi belum menekan Kirim.` : 'Klien belum memilih foto.'
+/** Status pilihan klien untuk lencana di detail galeri. */
+export function selectionStatus(g: Pick<GalleryDetail, 'submittedAt' | 'changedSinceSubmit'>, selectedCount: number) {
+  if (!g.submittedAt) {
+    return selectedCount > 0
+      ? { label: 'Belum dikirim', className: 'bg-warning/15 text-warning' }
+      : { label: 'Belum memilih', className: 'bg-muted text-muted-foreground' }
+  }
   return g.changedSinceSubmit
-    ? `Klien mengubah pilihan setelah mengirim. Sekarang ${selectedCount} foto terpilih.`
-    : `Klien sudah mengirim ${selectedCount} foto.`
+    ? { label: 'Diubah setelah kirim', className: 'bg-warning/15 text-warning' }
+    : { label: 'Terkirim', className: 'bg-success/15 text-success' }
 }

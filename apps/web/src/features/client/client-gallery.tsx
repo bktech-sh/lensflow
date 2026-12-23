@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils'
 import { Logo } from '@/assets/logo'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { fetchView, imageUrl } from './client-api'
+import { fetchView, imageUrl, logoUrl } from './client-api'
 import { Lightbox } from './lightbox'
 import type { Decision } from './swipe-logic'
 import { SwipeMode } from './swipe-mode'
@@ -37,12 +37,12 @@ const initials = (name: string) =>
     .map((w) => w[0]?.toUpperCase())
     .join('')
 
-/** Tempat logo studio. Belum ada unggah logo: tanpa `logo`, yang tampil inisial studio. */
+/** Logo studio; tanpa logo yang tampil inisial studio. */
 function StudioMark({ name, logo }: { name: string; logo?: string }) {
   return (
-    <span className='grid size-16 shrink-0 place-items-center overflow-hidden rounded-2xl border bg-card shadow-xs'>
+    <span className='grid size-16 shrink-0 place-items-center overflow-hidden rounded-full border bg-card shadow-xs'>
       {logo ? (
-        <img src={logo} alt='' className='size-full object-contain p-1.5' />
+        <img src={logo} alt='' className='size-full object-cover' />
       ) : (
         <span className='font-serif text-2xl font-semibold text-primary' aria-hidden>
           {initials(name)}
@@ -193,7 +193,7 @@ function Gallery({ token, view }: { token: string; view: ClientGalleryView }) {
     <div className={cn('min-h-svh', view.photos.length > 0 ? 'pb-40' : 'pb-28')}>
       <BrandBar />
       <header className='mx-auto flex max-w-6xl items-center gap-4 px-4 py-6'>
-        <StudioMark name={view.studio} />
+        <StudioMark name={view.studio} logo={view.logo ? logoUrl(token, view.logo) : undefined} />
         <div className='min-w-0'>
           <h1 className='font-serif text-3xl leading-tight font-semibold tracking-tight text-balance'>{view.title}</h1>
           <p className='mt-1 text-sm text-muted-foreground tabular-nums'>
@@ -273,7 +273,7 @@ function Gallery({ token, view }: { token: string; view: ClientGalleryView }) {
         {view.photos.length > 0 && (
           // Kanan bawah, tepat di atas bar kirim: terjangkau jempol dan ikut tampil di posisi gulir mana pun.
           <div className='pointer-events-none absolute inset-x-0 bottom-full mx-auto flex max-w-6xl justify-end gap-2 px-4 pb-3'>
-            <Button className='pointer-events-auto h-12 rounded-full px-5 shadow-lg' onClick={() => setSwiping(true)}>
+            <Button className='pointer-events-auto h-12 rounded-full bg-secondary px-5 text-secondary-foreground shadow-lg hover:bg-secondary/90' onClick={() => setSwiping(true)}>
               <Layers /> Geser Pilih
             </Button>
             {selected.length > 0 && (

@@ -11,6 +11,8 @@ export interface GalleryRow {
   clientToken: string
   submittedAt: Date | null
   submittedPositions: number[] | null
+  /** Kapan klien terakhir mengubah pilihan. */
+  selectionUpdatedAt: Date | null
   accessClosedAt: Date | null
   /** ID folder Drive publik asal galeri. Null untuk galeri dari Picker. */
   sourceFolderId: string | null
@@ -49,6 +51,8 @@ export interface GalleryFull {
 /** Galeri yang dibuka lewat link klien. Tidak dibatasi studio: token-nyalah yang menjadi kuncinya. */
 export interface GalleryByToken extends GalleryFull {
   studioName: string
+  /** Versi logo studio; null bila belum ada. */
+  studioLogo: string | null
 }
 
 export interface NewGallery {
@@ -102,6 +106,8 @@ export interface GalleryStore {
   ): Promise<{ ok: true; gallery: GalleryRow } | { ok: false; plan: PlanId; denial: QuotaDenial }>
   /** Paket dan pemakaian studio: jumlah galeri, dan jumlah foto di semua galerinya (semua status). */
   usageForStudio(studioId: string): Promise<{ plan: PlanId; galleries: number; photos: number }>
+  getStudioLogo(studioId: string): Promise<string | null>
+  setStudioLogo(studioId: string, version: string | null): Promise<void>
   /** Dipakai halaman klien. Token acak 192 bit; tidak ada filter studio. */
   getByClientToken(token: string): Promise<GalleryByToken | null>
   /** Mengganti seluruh pilihan klien. Hanya foto "ready" milik galeri ini yang dihitung. Mengembalikan posisi yang tersimpan. */

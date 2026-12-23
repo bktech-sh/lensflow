@@ -12,3 +12,6 @@ export const saveSelection = (token: string, selected: number[]) =>
 export const submitSelection = (token: string) => api(`${base(token)}/submit`, { method: 'POST', auth: false, schema: selectionResult })
 
 export const imageUrl = (token: string, n: number, size: 'thumb' | 'full') => apiUrl(`${base(token)}/img/${n}/${size}`)
+
+/** Versi di URL membuat browser mengambil ulang saat logo diganti. */
+export const logoUrl = (token: string, version: string) => apiUrl(`${base(token)}/logo?v=${encodeURIComponent(version)}`)

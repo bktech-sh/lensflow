@@ -67,9 +67,11 @@ export async function api<S extends z.ZodType | undefined = undefined>(
     path,
     (token) => {
       const headers: Record<string, string> = { Accept: 'application/json' }
-      if (body !== undefined) headers['Content-Type'] = 'application/json'
+      // Blob (mis. berkas gambar) dikirim apa adanya; selain itu JSON.
+      const raw = body instanceof Blob
+      if (body !== undefined) headers['Content-Type'] = raw ? body.type : 'application/json'
       if (auth && token) headers.Authorization = `Bearer ${token}`
-      return { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal }
+      return { method, headers, body: body === undefined ? undefined : raw ? body : JSON.stringify(body), signal }
     },
     auth
   )
