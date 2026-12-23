@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { authSession, authUser, type ChangePasswordInput, type GoogleLoginInput, type GoogleSignupInput, type UpdateProfileInput } from '@memora/shared'
+import { authSession, authUser, type GoogleLoginInput, type GoogleSignupInput, type UpdateProfileInput } from '@memora/shared'
 import { api } from '@/lib/api'
 import { cancelRefresh, refreshSession } from '@/lib/refresh'
 import { useAuthStore } from '@/stores/auth-store'
@@ -17,13 +17,6 @@ export async function updateProfile(input: UpdateProfileInput) {
   const { user } = await api('/api/auth/me', { method: 'PATCH', body: input, schema: z.object({ user: authUser }) })
   useAuthStore.getState().setUser(user)
   return user
-}
-
-/** Semua sesi lama dicabut oleh API; jawabannya sesi baru untuk perangkat ini. */
-export async function changePassword(input: ChangePasswordInput) {
-  const session = await api('/api/auth/password', { method: 'POST', body: input, schema: authSession })
-  useAuthStore.getState().setSession(session)
-  return session
 }
 
 export async function logout() {

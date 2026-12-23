@@ -129,10 +129,6 @@ export const galleryListItem = z.object({
   selectedCount: z.number().int().nonnegative(),
   submittedAt: z.string().nullable(),
   changedSinceSubmit: z.boolean(),
-  /** Posisi foto siap pertama, untuk sampul di dashboard. Null bila belum ada. Default: API lama belum mengirimnya. */
-  cover: z.number().int().nonnegative().nullable().default(null),
-  /** Untuk tombol ingatkan klien di daftar. Hanya dikirim ke studio pemilik galeri. */
-  clientToken: z.string().nullable().default(null),
 });
 export type GalleryListItem = z.infer<typeof galleryListItem>;
 

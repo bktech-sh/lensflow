@@ -11,8 +11,6 @@ export function toListItem(g: GallerySummary): GalleryListItem {
   return {
     id: g.id,
     title: g.title,
-    cover: g.cover,
-    clientToken: g.clientToken,
     status: g.status,
     createdAt: g.createdAt.toISOString(),
     total: g.total,
