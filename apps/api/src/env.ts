@@ -40,6 +40,8 @@ const schema = z
     /** Pengirim email notifikasi (Resend). Keduanya diisi atau keduanya kosong. Kosong = notifikasi ditandai skipped. */
     RESEND_API_KEY: z.string().optional(),
     EMAIL_FROM: z.string().optional(),
+    /** Pengirim antrean notifikasi. Matikan (false) di laptop yang memakai database produksi, supaya tidak mengambil antreannya. */
+    NOTIFIER: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
   })
   .superRefine((v, ctx) => {
     const s3 = [v.S3_ENDPOINT, v.S3_BUCKET, v.S3_ACCESS_KEY_ID, v.S3_SECRET_ACCESS_KEY];

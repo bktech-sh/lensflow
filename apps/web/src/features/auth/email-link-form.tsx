@@ -7,7 +7,7 @@ import { explainEmail } from './email-errors'
 import { requestEmailLink } from './session'
 
 /** Minta link ke email, untuk daftar maupun atur ulang kata sandi. */
-export function EmailLinkForm({ action, disabled }: { action: string; disabled?: boolean }) {
+export function EmailLinkForm({ action, guard }: { action: string; guard?: () => boolean }) {
   const [email, setEmail] = useState('')
   const [busy, setBusy] = useState(false)
   const [sentTo, setSentTo] = useState<string | null>(null)
@@ -15,6 +15,7 @@ export function EmailLinkForm({ action, disabled }: { action: string; disabled?:
 
   async function submit(e: FormEvent) {
     e.preventDefault()
+    if (guard && !guard()) return
     setBusy(true)
     setError(null)
     try {
@@ -39,7 +40,7 @@ export function EmailLinkForm({ action, disabled }: { action: string; disabled?:
         <Label htmlFor='email'>Email</Label>
         <Input id='email' type='email' autoComplete='email' required value={email} onChange={(e) => setEmail(e.target.value)} />
       </div>
-      <Button type='submit' disabled={busy || disabled}>
+      <Button type='submit' disabled={busy}>
         {busy && <Loader2 className='animate-spin' />} {action}
       </Button>
       {error && (

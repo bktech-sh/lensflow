@@ -1,4 +1,5 @@
-const SRC = 'https://accounts.google.com/gsi/client'
+// hl=id: opsi `locale` pada tombol saja tidak selalu diikuti; bahasa pustakanya ikut dikunci.
+const SRC = 'https://accounts.google.com/gsi/client?hl=id'
 const GAPI = 'https://apis.google.com/js/api.js'
 let loading: Promise<void> | null = null
 let loadingPicker: Promise<void> | null = null

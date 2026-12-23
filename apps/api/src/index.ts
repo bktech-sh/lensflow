@@ -47,7 +47,8 @@ const emailSender = env.RESEND_API_KEY && env.EMAIL_FROM ? createResendSender({ 
 console.log(emailSender ? 'notifikasi email aktif' : 'notifikasi email nonaktif (RESEND_API_KEY dan EMAIL_FROM kosong)')
 const notificationStore = createDrizzleNotificationStore(db)
 const notifier = createNotifier({ store: notificationStore, sender: emailSender, galleries: galleryStore, appUrl: env.WEB_ORIGINS[0] ?? 'http://localhost:5391' })
-const stopNotifier = notifier.start()
+const stopNotifier = env.NOTIFIER ? notifier.start() : () => {}
+if (!env.NOTIFIER) console.log('antrean notifikasi tidak diproses di sini (NOTIFIER=false)')
 
 const app = createApp({
   galleries: { store: galleryStore, processor, storage, limiter, folderSource: env.DRIVE_API_KEY ? { apiKey: env.DRIVE_API_KEY } : null },
