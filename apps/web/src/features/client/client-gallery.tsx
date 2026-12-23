@@ -1,24 +1,68 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Check, CloudOff, Heart, Loader2 } from 'lucide-react'
+import { Check, CloudOff, Heart, Layers, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { ClientGalleryView } from '@memora/shared'
 import { ApiError } from '@/lib/api'
 import { cn } from '@/lib/utils'
+import { Logo } from '@/assets/logo'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { fetchView, imageUrl } from './client-api'
 import { Lightbox } from './lightbox'
+import type { Decision } from './swipe-logic'
+import { SwipeMode } from './swipe-mode'
 import { useSelection, viewKey } from './use-selection'
+
+/** Baris merek Memora. Studio ditulis di kanan supaya klien tahu galeri ini milik siapa. */
+function BrandBar({ studio }: { studio?: string }) {
+  return (
+    <div className='border-b bg-card'>
+      <div className='mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4'>
+        <span className='flex shrink-0 items-center gap-2 font-serif text-xl font-semibold tracking-tight'>
+          <Logo className='size-6' aria-hidden />
+          Memora
+        </span>
+        {studio && <span className='truncate text-sm text-muted-foreground'>{studio}</span>}
+      </div>
+    </div>
+  )
+}
+
+const initials = (name: string) =>
+  name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase())
+    .join('')
+
+/** Tempat logo studio. Belum ada unggah logo: tanpa `logo`, yang tampil inisial studio. */
+function StudioMark({ name, logo }: { name: string; logo?: string }) {
+  return (
+    <span className='grid size-16 shrink-0 place-items-center overflow-hidden rounded-2xl border bg-card shadow-xs'>
+      {logo ? (
+        <img src={logo} alt='' className='size-full object-contain p-1.5' />
+      ) : (
+        <span className='font-serif text-2xl font-semibold text-primary' aria-hidden>
+          {initials(name)}
+        </span>
+      )}
+    </span>
+  )
+}
 
 function Centered({ title, children }: { title: string; children?: React.ReactNode }) {
   return (
-    <main className='grid min-h-svh place-items-center px-6 text-center'>
-      <div className='grid max-w-sm gap-2'>
-        <h1 className='font-serif text-2xl font-semibold tracking-tight'>{title}</h1>
-        {children}
-      </div>
-    </main>
+    <div className='flex min-h-svh flex-col'>
+      <BrandBar />
+      <main className='grid flex-1 place-items-center px-6 text-center'>
+        <div className='grid max-w-sm gap-2'>
+          <h1 className='font-serif text-2xl font-semibold tracking-tight'>{title}</h1>
+          {children}
+        </div>
+      </main>
+    </div>
   )
 }
 
@@ -37,12 +81,15 @@ export function ClientGalleryPage({ token }: { token: string }) {
 
   if (isPending) {
     return (
-      <main className='mx-auto max-w-6xl p-4' aria-busy='true' aria-label='Memuat galeri'>
+      <main aria-busy='true' aria-label='Memuat galeri'>
+        <BrandBar />
+        <div className='mx-auto max-w-6xl p-4'>
         <Skeleton className='mb-6 h-8 w-56' />
         <div className='columns-2 gap-2 sm:columns-3 lg:columns-4'>
           {[4 / 3, 3 / 4, 1, 4 / 3, 3 / 4, 4 / 3, 1, 3 / 4].map((r, i) => (
             <Skeleton key={i} className='mb-2 w-full' style={{ aspectRatio: r }} />
           ))}
+        </div>
         </div>
       </main>
     )
@@ -88,6 +135,10 @@ function Gallery({ token, view }: { token: string; view: ClientGalleryView }) {
   const [onlyPicked, setOnlyPicked] = useState(false)
   const [open, setOpen] = useState<number | null>(null)
   const [justSent, setJustSent] = useState(false)
+  const [swiping, setSwiping] = useState(false)
+  // Disimpan di sini supaya posisi mode geser tidak hilang saat ditutup lalu dibuka lagi.
+  const [decisions, setDecisions] = useState<Decision[]>([])
+  const allPhotos = useMemo(() => view.photos.map((p) => p.n), [view.photos])
   const selectedSet = useMemo(() => new Set(selected), [selected])
   const listRef = useRef<HTMLUListElement>(null)
 
@@ -139,14 +190,16 @@ function Gallery({ token, view }: { token: string; view: ClientGalleryView }) {
   }
 
   return (
-    <div className={cn('min-h-svh', selected.length > 0 ? 'pb-40' : 'pb-28')}>
-      <header className='mx-auto max-w-6xl px-4 pt-6 pb-4'>
-        <p className='text-sm text-muted-foreground'>{view.studio}</p>
-        <h1 className='font-serif text-3xl font-semibold tracking-tight text-balance'>{view.title}</h1>
-        <p className='mt-1 text-sm text-muted-foreground'>
-          Ketuk foto untuk memperbesar. Tandai hati pada foto yang ingin diedit
-          {view.maxSelect !== null ? ` (maksimal ${view.maxSelect} foto).` : '.'}
-        </p>
+    <div className={cn('min-h-svh', view.photos.length > 0 ? 'pb-40' : 'pb-28')}>
+      <BrandBar />
+      <header className='mx-auto flex max-w-6xl items-center gap-4 px-4 py-6'>
+        <StudioMark name={view.studio} />
+        <div className='min-w-0'>
+          <h1 className='font-serif text-3xl leading-tight font-semibold tracking-tight text-balance'>{view.title}</h1>
+          <p className='mt-1 text-sm text-muted-foreground tabular-nums'>
+            <span className='font-medium text-foreground'>{view.studio}</span> · {view.photos.length} foto
+          </p>
+        </div>
       </header>
 
       <div className='mx-auto max-w-6xl px-4'>
@@ -206,10 +259,24 @@ function Gallery({ token, view }: { token: string; view: ClientGalleryView }) {
         {view.status === 'ready' && view.photos.length === 0 && <p className='py-16 text-center text-muted-foreground'>Belum ada foto yang bisa ditampilkan.</p>}
       </div>
 
+      <footer className='mx-auto mt-10 flex max-w-6xl flex-col items-center gap-1 px-4 text-center text-xs text-muted-foreground'>
+        <span className='flex items-center gap-1.5'>
+          <Logo className='size-4' aria-hidden />
+          Galeri dibuat dengan <span className='font-serif text-sm font-semibold text-foreground'>Memora</span>
+        </span>
+        <a href='/privacy' target='_blank' rel='noopener noreferrer' className='underline underline-offset-2 hover:text-foreground'>
+          Kebijakan privasi
+        </a>
+      </footer>
+
       <div className='fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80'>
-        {selected.length > 0 && (
+        {view.photos.length > 0 && (
           // Kanan bawah, tepat di atas bar kirim: terjangkau jempol dan ikut tampil di posisi gulir mana pun.
-          <div className='pointer-events-none absolute inset-x-0 bottom-full mx-auto flex max-w-6xl justify-end px-4 pb-3'>
+          <div className='pointer-events-none absolute inset-x-0 bottom-full mx-auto flex max-w-6xl justify-end gap-2 px-4 pb-3'>
+            <Button className='pointer-events-auto h-12 rounded-full px-5 shadow-lg' onClick={() => setSwiping(true)}>
+              <Layers /> Geser Pilih
+            </Button>
+            {selected.length > 0 && (
             <Button
               variant='outline'
               aria-pressed={onlyPicked}
@@ -219,6 +286,12 @@ function Gallery({ token, view }: { token: string; view: ClientGalleryView }) {
               <Heart className={cn(onlyPicked && 'fill-red-500 text-red-500')} />
               {onlyPicked ? 'Tampilkan semua' : 'Pilihanmu'}
             </Button>
+            )}
+          </div>
+        )}
+        {view.maxSelect !== null && view.maxSelect > 0 && (
+          <div className='h-0.5 bg-muted' aria-hidden>
+            <div className='h-full bg-primary transition-[width] duration-300 motion-reduce:transition-none' style={{ width: `${Math.min(100, (selected.length / view.maxSelect) * 100)}%` }} />
           </div>
         )}
         <div className='mx-auto flex max-w-6xl items-center gap-3 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]'>
@@ -246,12 +319,26 @@ function Gallery({ token, view }: { token: string; view: ClientGalleryView }) {
                         : 'Pilihan tersimpan otomatis')}
             </p>
           </div>
-          <Button onClick={doSubmit} disabled={!canSend || submitting} className='h-11 min-w-32'>
+          <Button onClick={doSubmit} disabled={!canSend || submitting} className='h-11 min-w-32 rounded-full'>
             {submitting ? <Loader2 className='animate-spin' /> : sent && !dirtyAfterSend ? <Check /> : null}
             {sendLabel}
           </Button>
         </div>
       </div>
+
+      {swiping && (
+        <SwipeMode
+          token={token}
+          photos={allPhotos}
+          selected={selectedSet}
+          maxSelect={view.maxSelect}
+          decisions={decisions}
+          onDecisions={setDecisions}
+          onToggle={press}
+          onClose={() => setSwiping(false)}
+          submit={{ label: sendLabel, disabled: !canSend, busy: submitting, run: doSubmit }}
+        />
+      )}
 
       {open !== null && order[open] !== undefined && (
         <Lightbox token={token} order={order} index={open} selected={selectedSet} onIndex={setOpen} onClose={() => setOpen(null)} onToggle={press} />
