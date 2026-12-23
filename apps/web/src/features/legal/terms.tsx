@@ -3,7 +3,7 @@ import { List, Section } from './parts'
 
 // Ketentuan ini mencerminkan cara kerja aplikasi saat ini (kuota paket, tautan galeri klien, pembayaran manual).
 // Ubah teks ini bersamaan dengan perubahan perilaku layanan, dan perbarui UPDATED.
-const UPDATED = '22 Desember 2026'
+const UPDATED = '23 Desember 2026'
 const APP = 'Memora'
 const OPERATOR = 'BK Tech'
 const CONTACT_EMAIL = (import.meta.env.VITE_CONTACT_EMAIL as string | undefined)?.trim() || ''
@@ -75,8 +75,10 @@ export function TermsPage() {
 
         <Section title='Akses Google Drive'>
           <p>
-            Layanan ini hanya membaca file yang Anda pilih sendiri lewat Google Picker, dengan izin yang Anda
-            berikan. Anda dapat mencabut izin itu kapan saja di pengaturan akun Google Anda. Penggunaan data dari
+            Layanan ini hanya membaca folder yang link publiknya Anda tempel, atau file yang Anda pilih sendiri
+            lewat Google Picker dengan izin yang Anda berikan. Anda dapat mencabut izin itu kapan saja di
+            pengaturan akun Google Anda, dan menutup link folder kapan saja di Google Drive. Membagikan folder
+            ke publik adalah keputusan dan tanggung jawab Anda. Penggunaan data dari
             Google mengikuti Kebijakan Privasi, termasuk pernyataan Limited Use.
           </p>
         </Section>

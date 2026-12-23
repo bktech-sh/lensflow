@@ -11,6 +11,8 @@ export interface GalleryRow {
   submittedAt: Date | null
   submittedPositions: number[] | null
   accessClosedAt: Date | null
+  /** ID folder Drive publik asal galeri. Null untuk galeri dari Picker. */
+  sourceFolderId: string | null
   createdAt: Date
 }
 
@@ -44,6 +46,13 @@ export interface GalleryByToken extends GalleryFull {
   studioName: string
 }
 
+export interface NewGallery {
+  title: string
+  maxSelect: number | null
+  clientToken: string
+  sourceFolderId?: string
+}
+
 export interface PhotoPatch {
   originalName?: string | null
   status?: ProcessingStatus
@@ -63,7 +72,7 @@ export interface GalleryStore {
   getForStudio(studioId: string, id: string): Promise<GalleryFull | null>
   insertGallery(
     studioId: string,
-    input: { title: string; maxSelect: number | null; clientToken: string },
+    input: NewGallery,
     driveFileIds: string[]
   ): Promise<GalleryRow>
   /**
@@ -73,7 +82,7 @@ export interface GalleryStore {
    */
   createWithinQuota(
     studioId: string,
-    input: { title: string; maxSelect: number | null; clientToken: string },
+    input: NewGallery,
     driveFileIds: string[]
   ): Promise<{ ok: true; gallery: GalleryRow } | { ok: false; plan: PlanId; denial: QuotaDenial }>
   /** Paket dan pemakaian studio: jumlah galeri, dan jumlah foto di semua galerinya (semua status). */

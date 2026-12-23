@@ -119,8 +119,11 @@ function Detail({ g }: { g: GalleryDetail }) {
   const failed = g.photos.filter((p) => p.status === 'failed')
   const cfg = pickerConfig()
 
+  // Galeri dari link folder dicoba ulang oleh server sendiri, tanpa izin Google.
+  const fromLink = g.source === 'link'
   const retry = useMutation({
     mutationFn: async () => {
+      if (fromLink) return void (await api(`/api/galleries/${encodeURIComponent(g.id)}/retry`, { method: 'POST', body: {} }))
       if (!cfg) throw new Error('Google belum disiapkan.')
       await loadGoogle()
       const token = await requestDriveToken(cfg.clientId, DRIVE_SCOPES)
@@ -260,7 +263,7 @@ function Detail({ g }: { g: GalleryDetail }) {
               </p>
             </div>
             {failed.length > 0 && g.status !== 'processing' && (
-              <Button size='sm' variant='outline' onClick={() => retry.mutate()} disabled={retry.isPending || !cfg}>
+              <Button size='sm' variant='outline' onClick={() => retry.mutate()} disabled={retry.isPending || (!fromLink && !cfg)}>
                 {retry.isPending ? <Loader2 className='animate-spin' /> : <RotateCw />}
                 Coba lagi yang gagal
               </Button>

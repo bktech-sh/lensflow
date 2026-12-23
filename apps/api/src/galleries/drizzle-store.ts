@@ -15,6 +15,7 @@ const galleryCols = {
   submittedAt: galleries.submittedAt,
   submittedPositions: galleries.submittedPositions,
   accessClosedAt: galleries.accessClosedAt,
+  sourceFolderId: galleries.sourceFolderId,
   createdAt: galleries.createdAt,
 }
 const photoCols = {

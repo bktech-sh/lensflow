@@ -11,6 +11,8 @@ const schema = z
       .transform((s) => s.split(',').map((x) => x.trim()).filter(Boolean)),
     /** Client ID OAuth Google (publik). Kosong = login Google dinonaktifkan. */
     GOOGLE_CLIENT_ID: z.string().optional(),
+    /** API key Google khusus server (dibatasi ke Drive API) untuk link folder publik. Kosong = fitur mati. */
+    DRIVE_API_KEY: z.string().optional(),
     /** true bila dilayani lewat HTTPS: cookie refresh diberi flag Secure. */
     COOKIE_SECURE: z
       .enum(['true', 'false'])

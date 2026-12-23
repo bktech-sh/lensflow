@@ -1,0 +1,1 @@
+ALTER TABLE "galleries" ADD COLUMN "source_folder_id" text;

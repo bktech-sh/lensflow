@@ -36,7 +36,7 @@ export function createMemoryGalleryStore() {
     },
     async insertGallery(studioId, input, driveFileIds) {
       const g: GalleryRow = {
-        id: randomUUID(), studioId, ...input, status: 'processing', error: null,
+        id: randomUUID(), studioId, sourceFolderId: null, ...input, status: 'processing', error: null,
         submittedAt: null, submittedPositions: null, accessClosedAt: null, createdAt: new Date(Date.now() + gals.size),
       }
       gals.set(g.id, g)

@@ -124,6 +124,14 @@ describe('GalleryStore (SQL asli)', () => {
     expect(full?.selectedPositions.sort()).toEqual([0, 2])
   })
 
+  it('menyimpan folder asal galeri; galeri Picker tetap null', async () => {
+    const s = createDrizzleGalleryStore(db)
+    const link = await s.insertGallery(studioA, { title: 'Link', maxSelect: null, clientToken: 'l'.repeat(32), sourceFolderId: 'folder-1' }, ['p0'])
+    const picker = await s.insertGallery(studioA, { title: 'Picker', maxSelect: null, clientToken: 'm'.repeat(32) }, ['p0'])
+    expect((await s.getForStudio(studioA, link.id))?.gallery.sourceFolderId).toBe('folder-1')
+    expect((await s.getForStudio(studioA, picker.id))?.gallery.sourceFolderId).toBeNull()
+  })
+
   it('requeueFailedPhotos dan failInterrupted', async () => {
     const s = createDrizzleGalleryStore(db)
     const g = await s.insertGallery(studioA, { title: 'G3', maxSelect: null, clientToken: 'c'.repeat(32) }, ['p0', 'p1'])
@@ -441,7 +449,7 @@ describe('alur penuh lewat HTTP dengan SQL asli', () => {
     const app = createApp({
       pingDb: async () => true,
       webOrigins: origins,
-      galleries: { store, processor, storage, log: () => {} },
+      galleries: { store, processor, storage, log: () => {}, limiter: createRateLimiter(), folderSource: null },
       notifications: { store: createDrizzleNotificationStore(db), emailAvailable: false },
       client: { store, storage, limiter: createRateLimiter(), clientIp: () => '203.0.113.9' },
       auth: { store: createDrizzleAuthStore(db), google: null, jwtKey: secretKey('rahasia-uji-yang-panjang-sekali-0123456789'), cookieSecure: false, webOrigins: origins, limiter: createRateLimiter(), clientIp: () => '203.0.113.9' },
@@ -556,7 +564,7 @@ describe('Pendaftaran dengan kode undangan (SQL asli)', () => {
     const app = createApp({
       pingDb: async () => true,
       webOrigins: origins,
-      galleries: { store, processor, storage, log: () => {} },
+      galleries: { store, processor, storage, log: () => {}, limiter: createRateLimiter(), folderSource: null },
       notifications: { store: createDrizzleNotificationStore(db), emailAvailable: false },
       client: { store, storage, limiter: createRateLimiter(), clientIp: () => '203.0.113.9' },
       auth: { store: createDrizzleAuthStore(db), google: null, jwtKey: secretKey('rahasia-uji-yang-panjang-sekali-0123456789'), cookieSecure: false, webOrigins: origins, limiter: createRateLimiter(), clientIp: () => '203.0.113.9' },
@@ -677,7 +685,7 @@ describe('Kuota studio (SQL asli)', () => {
     const app = createApp({
       pingDb: async () => true,
       webOrigins: origins,
-      galleries: { store, processor, storage, log: () => {} },
+      galleries: { store, processor, storage, log: () => {}, limiter: createRateLimiter(), folderSource: null },
       notifications: { store: createDrizzleNotificationStore(db), emailAvailable: false },
       client: { store, storage, limiter: createRateLimiter(), clientIp: () => '203.0.113.9' },
       auth: { store: createDrizzleAuthStore(db), google: null, jwtKey: secretKey('rahasia-uji-yang-panjang-sekali-0123456789'), cookieSecure: false, webOrigins: origins, limiter: createRateLimiter(), clientIp: () => '203.0.113.9' },
@@ -751,7 +759,7 @@ describe('Daftar terbuka lewat Google (SQL asli)', () => {
     const app = createApp({
       pingDb: async () => true,
       webOrigins: origins,
-      galleries: { store, processor, storage, log: () => {} },
+      galleries: { store, processor, storage, log: () => {}, limiter: createRateLimiter(), folderSource: null },
       notifications: { store: createDrizzleNotificationStore(db), emailAvailable: false },
       client: { store, storage, limiter: createRateLimiter(), clientIp: () => '203.0.113.9' },
       auth: { store: createDrizzleAuthStore(db), google: createGoogleVerifier(CLIENT, publicKey), openSignup: true, jwtKey: secretKey('rahasia-uji-yang-panjang-sekali-0123456789'), cookieSecure: false, webOrigins: origins, limiter: createRateLimiter(), clientIp: () => '203.0.113.9' },

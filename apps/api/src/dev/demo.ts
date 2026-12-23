@@ -147,7 +147,7 @@ const processor = createGalleryProcessor({ store: mem.store, storage, drive: cre
 const app = createApp({
   pingDb: async () => true,
   webOrigins: WEB,
-  galleries: { store: mem.store, processor, storage },
+  galleries: { store: mem.store, processor, storage, limiter, folderSource: null },
   client: { store: mem.store, storage, limiter, clientIp, onSelectionSubmitted: notifier.selectionSubmitted },
   notifications: { store: notifMem.store, emailAvailable: true },
   auth: {

@@ -50,7 +50,7 @@ const notifier = createNotifier({ store: notificationStore, sender: emailSender,
 const stopNotifier = notifier.start()
 
 const app = createApp({
-  galleries: { store: galleryStore, processor, storage },
+  galleries: { store: galleryStore, processor, storage, limiter, folderSource: env.DRIVE_API_KEY ? { apiKey: env.DRIVE_API_KEY } : null },
   client: { store: galleryStore, storage, limiter, clientIp, onSelectionSubmitted: notifier.selectionSubmitted },
   notifications: { store: notificationStore, emailAvailable: emailSender !== null },
   webOrigins: env.WEB_ORIGINS,

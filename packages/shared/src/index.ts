@@ -49,6 +49,7 @@ export type ClientGalleryView = z.infer<typeof clientGalleryView>;
 
 export * from './auth';
 export * from './plans';
+export * from './drive';
 
 /**
  * Permintaan membuat galeri. `driveAccessToken` adalah token akses Google milik fotografer:
@@ -59,7 +60,26 @@ export const createGalleryRequest = createGalleryInput.extend({
 });
 export type CreateGalleryRequest = z.infer<typeof createGalleryRequest>;
 
-export const retryGalleryRequest = z.object({ driveAccessToken: z.string().min(10).max(4096) });
+/** Link folder Drive yang dibagikan "Siapa saja yang memiliki link". Server yang membaca isinya. */
+export const folderPreviewRequest = z.object({ folderLink: z.string().trim().min(1).max(500) });
+
+export const createFolderGalleryRequest = createGalleryInput.omit({ driveFileIds: true }).extend(folderPreviewRequest.shape);
+export type CreateFolderGalleryRequest = z.infer<typeof createFolderGalleryRequest>;
+
+/** Ringkasan isi folder sebelum galeri dibuat. Tidak memuat ID atau nama file. */
+export const folderPreview = z.object({
+  name: z.string(),
+  photos: z.number().int().nonnegative(),
+  folders: z.number(),
+  files: z.number(),
+  tooDeep: z.number(),
+  skipped: z.record(z.string(), z.number()),
+  overLimit: z.boolean(),
+});
+export type FolderPreview = z.infer<typeof folderPreview>;
+
+/** Token tidak perlu untuk galeri dari link folder. */
+export const retryGalleryRequest = z.object({ driveAccessToken: z.string().min(10).max(4096).optional() });
 
 export const galleryCreated = z.object({ id: z.string(), clientToken: clientToken });
 export type GalleryCreated = z.infer<typeof galleryCreated>;
@@ -73,6 +93,8 @@ export const galleryDetail = z.object({
   maxSelect: z.number().nullable(),
   createdAt: z.string(),
   clientToken: clientToken,
+  /** Asal foto. Opsional supaya web tetap jalan saat API lama masih melayani. */
+  source: z.enum(['link', 'picker']).optional(),
   /** True bila fotografer menutup akses: link klien menolak semua permintaan. */
   accessClosed: z.boolean(),
   submittedAt: z.string().nullable(),

@@ -51,7 +51,7 @@ describe('GET /api/galleries/usage', () => {
   })
   it('studio baru: paket Gratis, belum ada pemakaian, batas sesuai paket', async () => {
     const s = await setup()
-    expect(await s.usage(s.A)).toEqual({ plan: 'free', planName: 'Gratis', limits: { maxGalleries: 3, maxPhotos: 300 }, used: { galleries: 0, photos: 0 } })
+    expect(await s.usage(s.A)).toEqual({ plan: 'free', planName: 'Gratis', limits: { maxGalleries: 3, maxPhotos: 300 }, used: { galleries: 0, photos: 0 }, folderLinkEnabled: false })
   })
   it('menghitung galeri dan semua foto milik studio itu saja', async () => {
     const s = await setup()

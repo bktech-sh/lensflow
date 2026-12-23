@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { ArrowLeft, FolderOpen, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { createGalleryInput, galleryCreated, quotaMessage } from '@memora/shared'
+import { createGalleryInput, folderPreview, galleryCreated, parseFolderLink, quotaMessage } from '@memora/shared'
 import { api } from '@/lib/api'
 import { describeExpansion, DRIVE_SCOPES, DriveError, expandSelection, MAX_PHOTOS, type Expansion } from '@/lib/drive'
 import { loadPicker, openDrivePicker, pickerConfig, requestDriveToken } from '@/lib/google'
@@ -18,11 +18,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { denialFor, UsageNote, useUsage } from './usage'
 
-interface Picked {
-  token: string
-  names: string[]
-  expansion: Expansion
-}
+/** Foto terpilih: lewat Picker (daftar ID + token Google) atau lewat link folder (server yang membaca). */
+type Picked = { count: number; expansion: Omit<Expansion, 'ids'>; names: string[] } & ({ kind: 'picker'; token: string; ids: string[] } | { kind: 'link'; link: string })
 
 export function NewGalleryPage() {
   const cfg = pickerConfig()
@@ -34,7 +31,9 @@ export function NewGalleryPage() {
   const [picked, setPicked] = useState<Picked | null>(null)
   const [busy, setBusy] = useState<'loading' | 'picking' | null>(cfg ? 'loading' : null)
   const [pickError, setPickError] = useState<string | null>(null)
+  const [link, setLink] = useState('')
   const usage = useUsage().data
+  const linkEnabled = usage?.folderLinkEnabled === true
   const ready = useRef(false)
 
   // Muat skrip Google lebih dulu supaya popup izin tidak diblokir browser saat tombol ditekan.
@@ -71,7 +70,7 @@ export function NewGalleryPage() {
         return
       }
       const expansion = await expandSelection(docs, token)
-      setPicked({ token, names: docs.map((d) => d.name ?? '').filter(Boolean), expansion })
+      setPicked({ kind: 'picker', token, ids: expansion.ids, count: expansion.ids.length, names: docs.map((d) => d.name ?? '').filter(Boolean), expansion })
       if (!titleTouched && docs.length === 1 && docs[0]?.name) setTitle(docs[0].name.slice(0, 120))
     } catch (e) {
       setPicked(null)
@@ -87,20 +86,44 @@ export function NewGalleryPage() {
     }
   }
 
+  const checkFolder = useMutation({
+    mutationFn: (folderLink: string) => api('/api/galleries/folder-preview', { method: 'POST', body: { folderLink }, schema: folderPreview }),
+    onMutate: () => {
+      setPickError(null)
+      setPicked(null)
+    },
+    onSuccess: ({ name, photos, ...rest }, folderLink) => {
+      setPicked({ kind: 'link', link: folderLink, count: photos, names: name ? [name] : [], expansion: rest })
+      if (!titleTouched && name) setTitle(name.slice(0, 120))
+    },
+    onError: (e) => setPickError(messageOf(e)),
+  })
+
+  const submitLink = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!parseFolderLink(link)) {
+      setPicked(null)
+      setPickError('Itu bukan link folder Google Drive.')
+      return
+    }
+    checkFolder.mutate(link.trim())
+  }
+
   const parsedMax = maxSelect.trim() === '' ? null : Number(maxSelect)
-  const payload = picked
-    ? createGalleryInput.safeParse({ title, maxSelect: parsedMax, driveFileIds: picked.expansion.ids })
-    : null
+  const details = createGalleryInput.omit({ driveFileIds: true }).safeParse({ title, maxSelect: parsedMax })
   const maxInvalid = parsedMax !== null && (!Number.isInteger(parsedMax) || parsedMax < 1)
-  const denial = usage && picked ? denialFor(usage, picked.expansion.ids.length) : null
-  const quotaNote = usage && denial ? quotaMessage(usage.plan, denial, picked!.expansion.ids.length) : null
-  const canCreate = !!picked && picked.expansion.ids.length > 0 && !picked.expansion.overLimit && !!payload?.success && !maxInvalid && !denial
+  const denial = usage && picked ? denialFor(usage, picked.count) : null
+  const quotaNote = usage && denial ? quotaMessage(usage.plan, denial, picked!.count) : null
+  const canCreate = !!picked && picked.count > 0 && !picked.expansion.overLimit && details.success && !maxInvalid && !denial
 
   const create = useMutation({
     mutationFn: () =>
       api('/api/galleries', {
         method: 'POST',
-        body: { ...payload!.data, driveAccessToken: picked!.token },
+        body:
+          picked!.kind === 'link'
+            ? { ...details.data!, folderLink: picked!.link }
+            : { ...details.data!, driveFileIds: picked!.ids, driveAccessToken: picked!.token },
         schema: galleryCreated,
       }),
     onSuccess: async (g) => {
@@ -112,7 +135,7 @@ export function NewGalleryPage() {
     onError: (e) => toast.error(messageOf(e)),
   })
 
-  const note = picked ? describeExpansion(picked.expansion) : ''
+  const note = picked ? describeExpansion({ ...picked.expansion, ids: [] }) : ''
 
   return (
     <>
@@ -127,11 +150,11 @@ export function NewGalleryPage() {
         </Link>
         <div className='mb-6'>
           <h2 className='text-2xl font-semibold tracking-tight'>Galeri baru</h2>
-          <p className='text-muted-foreground'>Pilih foto dari Google Drive. Foto asli tetap di Drive-mu; yang disalin hanya versi preview.</p>
+          <p className='text-muted-foreground'>Ambil foto dari Google Drive. Foto asli tetap di Drive-mu; yang disalin hanya versi preview.</p>
           <UsageNote />
         </div>
 
-        {!cfg && (
+        {!cfg && !linkEnabled && (
           <Alert className='mb-4'>
             <AlertTitle>Google Drive belum disiapkan</AlertTitle>
             <AlertDescription>
@@ -146,28 +169,61 @@ export function NewGalleryPage() {
         <div className='grid max-w-xl gap-6'>
           <Card>
             <CardContent className='grid gap-4 py-6'>
+              {linkEnabled && (
+                <form className='grid gap-2' onSubmit={submitLink}>
+                  <Label htmlFor='folder'>Link folder Google Drive</Label>
+                  <div className='flex flex-col gap-2 sm:flex-row'>
+                    <Input
+                      id='folder'
+                      type='url'
+                      inputMode='url'
+                      value={link}
+                      placeholder='https://drive.google.com/drive/folders/...'
+                      aria-describedby='folder-help'
+                      onChange={(e) => {
+                        setLink(e.target.value)
+                        // Link berubah: hasil cek lama tidak boleh ikut terkirim.
+                        if (picked?.kind === 'link') setPicked(null)
+                      }}
+                    />
+                    <Button type='submit' variant={picked ? 'outline' : 'default'} disabled={!link.trim() || checkFolder.isPending}>
+                      {checkFolder.isPending && <Loader2 className='animate-spin' />}
+                      {checkFolder.isPending ? 'Membaca Drive…' : 'Cek folder'}
+                    </Button>
+                  </div>
+                  <p id='folder-help' className='text-sm text-muted-foreground'>
+                    Di Drive, buka Bagikan, lalu ubah akses umum jadi "Siapa saja yang memiliki link". Siapa pun yang memegang link folder itu bisa melihat file aslinya.
+                  </p>
+                </form>
+              )}
+
               <div className='grid gap-2'>
-                <Label>Foto</Label>
+                <Label>{linkEnabled ? 'Atau pilih lewat Google, tanpa membuka folder ke publik' : 'Foto'}</Label>
                 <div className='flex flex-wrap items-center gap-3'>
-                  <Button type='button' variant={picked ? 'outline' : 'default'} onClick={pick} disabled={!cfg || busy !== null}>
+                  <Button type='button' variant={picked || linkEnabled ? 'outline' : 'default'} onClick={pick} disabled={!cfg || busy !== null}>
                     {busy ? <Loader2 className='animate-spin' /> : <FolderOpen />}
-                    {busy === 'picking' ? 'Membaca Drive…' : picked ? 'Pilih ulang' : 'Pilih dari Google Drive'}
+                    {busy === 'picking' ? 'Membaca Drive…' : picked?.kind === 'picker' ? 'Pilih ulang' : 'Pilih dari Google Drive'}
                   </Button>
+                </div>
+              </div>
+
+              {(picked || pickError) && (
+                <div className='grid gap-1'>
                   {picked && (
                     <p className='text-sm' role='status'>
-                      <span className='font-medium tabular-nums'>{picked.expansion.ids.length}</span> foto ditemukan
+                      <span className='font-medium tabular-nums'>{picked.count}</span> foto ditemukan
                       {picked.names.length > 0 && <span className='text-muted-foreground'> di {picked.names.slice(0, 2).join(', ')}{picked.names.length > 2 ? ` dan ${picked.names.length - 2} lainnya` : ''}</span>}
                     </p>
                   )}
+                  {pickError && (
+                    <p role='alert' className='text-sm text-destructive'>
+                      {pickError}
+                    </p>
+                  )}
+                  {note && <p className='text-sm text-muted-foreground'>{note}</p>}
+                  {picked?.count === 0 && !note && <p className='text-sm text-muted-foreground'>Tidak ada foto yang bisa dipakai di pilihan ini.</p>}
                 </div>
-                {pickError && (
-                  <p role='alert' className='text-sm text-destructive'>
-                    {pickError}
-                  </p>
-                )}
-                {note && <p className='text-sm text-muted-foreground'>{note}</p>}
-                {picked?.expansion.ids.length === 0 && !note && <p className='text-sm text-muted-foreground'>Tidak ada foto yang bisa dipakai di pilihan ini.</p>}
-              </div>
+              )}
 
               <div className='grid gap-2'>
                 <Label htmlFor='title'>Judul galeri</Label>
@@ -205,8 +261,8 @@ export function NewGalleryPage() {
               {create.isPending && <Loader2 className='animate-spin' />}
               Buat galeri
             </Button>
-            {picked && picked.expansion.ids.length > MAX_PHOTOS && <p className='text-sm text-destructive'>Maksimal {MAX_PHOTOS} foto per galeri.</p>}
-            {picked && !title.trim() && picked.expansion.ids.length > 0 && <p className='text-sm text-muted-foreground'>Isi judul dulu.</p>}
+            {picked && picked.count > MAX_PHOTOS && <p className='text-sm text-destructive'>Maksimal {MAX_PHOTOS} foto per galeri.</p>}
+            {picked && !title.trim() && picked.count > 0 && <p className='text-sm text-muted-foreground'>Isi judul dulu.</p>}
           </div>
           {quotaNote && (
             <p role='alert' className='text-sm text-destructive'>

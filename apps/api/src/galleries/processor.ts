@@ -1,5 +1,5 @@
 import { imageKey, type Storage } from '../storage/index.js'
-import { PhotoError, type DriveClient } from './drive.js'
+import { PhotoError, type DriveAuth, type DriveClient } from './drive.js'
 import type { GalleryStore } from './store.js'
 
 function semaphore(max: number) {
@@ -28,7 +28,7 @@ export interface ProcessorDeps {
 
 /**
  * Memproses galeri di dalam proses API: ambil thumbnail dari Drive, simpan ke storage, catat status per foto.
- * Token Google hanya ada di argumen fungsi ini; tidak disimpan di mana pun dan tidak masuk log.
+ * Token Google (atau API key) hanya ada di argumen fungsi ini; tidak disimpan di mana pun dan tidak masuk log.
  * Status per foto ada di database, jadi proses yang terputus bisa dicoba ulang. Belum memakai antrean (BullMQ).
  */
 export function createGalleryProcessor({ store, storage, drive, concurrency = 3, log = console.error }: ProcessorDeps) {
@@ -36,14 +36,14 @@ export function createGalleryProcessor({ store, storage, drive, concurrency = 3,
   const active = new Set<string>()
   const pending = new Set<Promise<void>>()
 
-  async function run(galleryId: string, token: string) {
+  async function run(galleryId: string, auth: DriveAuth) {
     try {
       const queue = await store.photosWithStatus(galleryId, 'processing')
       await Promise.all(
         queue.map((p) =>
           slots(async () => {
             try {
-              const src = await drive.fetchPhoto(token, p.driveFileId)
+              const src = await drive.fetchPhoto(auth, p.driveFileId)
               await storage.put(imageKey(galleryId, p.position, 'full'), src.full, src.fullType)
               await storage.put(imageKey(galleryId, p.position, 'thumb'), src.thumb, src.thumbType)
               await store.updatePhoto(p.id, {
@@ -75,10 +75,10 @@ export function createGalleryProcessor({ store, storage, drive, concurrency = 3,
 
   return {
     /** Mulai di latar belakang. Aman dipanggil dua kali untuk galeri yang sama: panggilan kedua diabaikan. */
-    start(galleryId: string, token: string): void {
+    start(galleryId: string, auth: DriveAuth): void {
       if (active.has(galleryId)) return
       active.add(galleryId)
-      const p = run(galleryId, token).finally(() => pending.delete(p))
+      const p = run(galleryId, auth).finally(() => pending.delete(p))
       pending.add(p)
     },
     isRunning: (galleryId: string) => active.has(galleryId),

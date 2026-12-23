@@ -19,6 +19,8 @@ export const PLANS: Record<PlanId, PlanDef> = {
 };
 
 export const studioUsage = z.object({
+  /** True bila server bisa membaca link folder publik. */
+  folderLinkEnabled: z.boolean().optional(),
   plan: planId,
   planName: z.string(),
   limits: z.object({ maxGalleries: z.number().nullable(), maxPhotos: z.number().nullable() }),

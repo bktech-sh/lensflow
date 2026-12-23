@@ -3,7 +3,7 @@ import { List, Section } from './parts'
 
 // Isi kebijakan ini mencerminkan data yang benar-benar disimpan aplikasi (lihat skema database).
 // Ubah teks ini bersamaan dengan perubahan perilaku data, dan perbarui UPDATED.
-const UPDATED = '22 Desember 2026'
+const UPDATED = '23 Desember 2026'
 const APP = 'Memora'
 const OPERATOR = 'BK Tech'
 const CONTACT_EMAIL = (import.meta.env.VITE_CONTACT_EMAIL as string | undefined)?.trim() || ''
@@ -71,8 +71,12 @@ export function PrivacyPage() {
 
         <Section title='Akses ke Google Drive'>
           <p>
-            Fotografer memilih foto atau folder sendiri lewat Google Picker. Kami hanya mengakses file
-            yang dipilih itu, dan hanya untuk mengambil gambar pratinjau dan nama filenya.
+            Fotografer menentukan sendiri foto yang diambil, dengan salah satu dari dua cara: menempel link
+            folder yang ia bagikan sebagai "Siapa saja yang memiliki link", atau memilih foto atau folder
+            lewat Google Picker. Kami hanya membaca folder atau file itu, dan hanya untuk mengambil gambar
+            pratinjau dan nama filenya. Cara link folder tidak meminta izin akun Google; ID folder disimpan
+            agar foto yang gagal bisa diambil ulang. Siapa pun yang memegang link folder publik bisa membuka
+            file aslinya langsung di Google Drive, di luar kendali {APP}.
           </p>
           <List
             items={[

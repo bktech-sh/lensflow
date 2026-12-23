@@ -93,6 +93,8 @@ export const galleries = pgTable('galleries', {
   selectionUpdatedAt: timestamp('selection_updated_at', { withTimezone: true }),
   /** Diisi saat fotografer menutup akses klien. Selama terisi, semua rute klien menolak. */
   accessClosedAt: timestamp('access_closed_at', { withTimezone: true }),
+  /** Folder Drive publik asal foto. Null untuk galeri dari Picker (mencoba ulang butuh token Google). */
+  sourceFolderId: text('source_folder_id'),
   createdAt: createdAt(),
 }, (t) => [
   uniqueIndex('galleries_client_token_uq').on(t.clientToken),

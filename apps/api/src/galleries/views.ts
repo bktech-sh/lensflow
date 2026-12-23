@@ -33,6 +33,7 @@ export function toDetail({ gallery: g, photos, selectedPositions }: GalleryFull)
     maxSelect: g.maxSelect,
     createdAt: g.createdAt.toISOString(),
     clientToken: g.clientToken,
+    source: g.sourceFolderId ? 'link' : 'picker',
     accessClosed: g.accessClosedAt !== null,
     submittedAt: g.submittedAt?.toISOString() ?? null,
     changedSinceSubmit: changedSinceSubmit(g.submittedAt, g.submittedPositions, selectedPositions),
