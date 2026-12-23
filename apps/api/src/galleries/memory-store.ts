@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { quotaCheck, type PlanId } from '@memora/shared'
-import type { GalleryByToken, GalleryFull, GalleryRow, GalleryStore, GallerySummary, PhotoPatch, PhotoRow } from './store.js'
+import type { ClientRow, GalleryByToken, GalleryFull, GalleryRow, GalleryStore, GallerySummary, PhotoPatch, PhotoRow } from './store.js'
 
 /** Implementasi di memori, hanya untuk tes. Meniru aturan isolasi studio dari store asli. */
 export function createMemoryGalleryStore() {
@@ -8,6 +8,13 @@ export function createMemoryGalleryStore() {
   const phs = new Map<string, PhotoRow>()
   /** galleryId -> posisi foto terpilih */
   const picks = new Map<string, Set<number>>()
+  const cls = new Map<string, ClientRow & { studioId: string }>()
+  const clientOf = (studioId: string, id: string | null): ClientRow | null => {
+    const c = id ? cls.get(id) : undefined
+    if (!c || c.studioId !== studioId) return null
+    const { studioId: _s, ...row } = c
+    return row
+  }
   const studioNames = new Map<string, string>()
   const studioPlans = new Map<string, PlanId>()
   const planOf = (studioId: string): PlanId => studioPlans.get(studioId) ?? 'free'
@@ -33,11 +40,11 @@ export function createMemoryGalleryStore() {
     async getForStudio(studioId, id): Promise<GalleryFull | null> {
       const g = gals.get(id)
       if (!g || g.studioId !== studioId) return null
-      return { gallery: g, photos: inGallery(id), selectedPositions: [...(picks.get(id) ?? [])] }
+      return { gallery: g, photos: inGallery(id), selectedPositions: [...(picks.get(id) ?? [])], client: clientOf(studioId, g.clientId) }
     },
     async insertGallery(studioId, input, driveFileIds) {
       const g: GalleryRow = {
-        id: randomUUID(), studioId, sourceFolderId: null, ...input, status: 'processing', error: null,
+        id: randomUUID(), studioId, sourceFolderId: null, ...input, clientId: input.clientId ?? null, status: 'processing', error: null,
         submittedAt: null, submittedPositions: null, accessClosedAt: null, createdAt: new Date(Date.now() + gals.size),
       }
       gals.set(g.id, g)
@@ -105,6 +112,35 @@ export function createMemoryGalleryStore() {
       for (const [pid, p] of phs) if (p.galleryId === galleryId) phs.delete(pid)
       picks.delete(galleryId)
       return true
+    },
+    async listClients(studioId) {
+      return [...cls.values()]
+        .filter((c) => c.studioId === studioId)
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map((c) => ({ ...clientOf(studioId, c.id)!, galleries: [...gals.values()].filter((g) => g.clientId === c.id).length }))
+    },
+    async getClient(studioId, id) {
+      return clientOf(studioId, id)
+    },
+    async insertClient(studioId, data) {
+      const id = randomUUID()
+      cls.set(id, { id, studioId, ...data })
+      return clientOf(studioId, id)!
+    },
+    async updateClient(studioId, id, data) {
+      if (!clientOf(studioId, id)) return false
+      cls.set(id, { id, studioId, ...data })
+      return true
+    },
+    async deleteClient(studioId, id) {
+      if (!clientOf(studioId, id)) return false
+      cls.delete(id)
+      for (const g of gals.values()) if (g.clientId === id) g.clientId = null
+      return true
+    },
+    async setGalleryClient(galleryId, clientId) {
+      const g = gals.get(galleryId)
+      if (g) g.clientId = clientId
     },
     async failInterrupted() {
       let photos = 0, galleries = 0

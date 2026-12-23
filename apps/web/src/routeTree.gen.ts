@@ -15,6 +15,7 @@ import { Route as TermsRouteImport } from './routes/terms'
 import { Route as authRegisterRouteImport } from './routes/(auth)/register'
 import { Route as authSignInRouteImport } from './routes/(auth)/sign-in'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
+import { Route as AuthenticatedClientsRouteImport } from './routes/_authenticated/clients'
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
 import { Route as STokenRouteImport } from './routes/s.$token'
 import { Route as AuthenticatedGalleriesIdRouteImport } from './routes/_authenticated/galleries.$id'
@@ -49,6 +50,11 @@ const AuthenticatedIndexRoute = AuthenticatedIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedClientsRoute = AuthenticatedClientsRouteImport.update({
+  id: '/clients',
+  path: '/clients',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedSettingsRoute = AuthenticatedSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
@@ -78,6 +84,7 @@ export interface FileRoutesByFullPath {
   '/terms': typeof TermsRoute
   '/register': typeof authRegisterRoute
   '/sign-in': typeof authSignInRoute
+  '/clients': typeof AuthenticatedClientsRoute
   '/settings': typeof AuthenticatedSettingsRoute
   '/s/$token': typeof STokenRoute
   '/galleries/$id': typeof AuthenticatedGalleriesIdRoute
@@ -88,6 +95,7 @@ export interface FileRoutesByTo {
   '/terms': typeof TermsRoute
   '/register': typeof authRegisterRoute
   '/sign-in': typeof authSignInRoute
+  '/clients': typeof AuthenticatedClientsRoute
   '/settings': typeof AuthenticatedSettingsRoute
   '/s/$token': typeof STokenRoute
   '/': typeof AuthenticatedIndexRoute
@@ -101,6 +109,7 @@ export interface FileRoutesById {
   '/terms': typeof TermsRoute
   '/(auth)/register': typeof authRegisterRoute
   '/(auth)/sign-in': typeof authSignInRoute
+  '/_authenticated/clients': typeof AuthenticatedClientsRoute
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
   '/s/$token': typeof STokenRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
@@ -115,6 +124,7 @@ export interface FileRouteTypes {
     | '/terms'
     | '/register'
     | '/sign-in'
+    | '/clients'
     | '/settings'
     | '/s/$token'
     | '/galleries/$id'
@@ -125,6 +135,7 @@ export interface FileRouteTypes {
     | '/terms'
     | '/register'
     | '/sign-in'
+    | '/clients'
     | '/settings'
     | '/s/$token'
     | '/'
@@ -137,6 +148,7 @@ export interface FileRouteTypes {
     | '/terms'
     | '/(auth)/register'
     | '/(auth)/sign-in'
+    | '/_authenticated/clients'
     | '/_authenticated/settings'
     | '/s/$token'
     | '/_authenticated/'
@@ -197,6 +209,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/clients': {
+      id: '/_authenticated/clients'
+      path: '/clients'
+      fullPath: '/clients'
+      preLoaderRoute: typeof AuthenticatedClientsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/settings': {
       id: '/_authenticated/settings'
       path: '/settings'
@@ -229,6 +248,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AuthenticatedRouteRouteChildren {
+  AuthenticatedClientsRoute: typeof AuthenticatedClientsRoute
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
   AuthenticatedGalleriesIdRoute: typeof AuthenticatedGalleriesIdRoute
@@ -236,6 +256,7 @@ interface AuthenticatedRouteRouteChildren {
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
+  AuthenticatedClientsRoute: AuthenticatedClientsRoute,
   AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
   AuthenticatedGalleriesIdRoute: AuthenticatedGalleriesIdRoute,

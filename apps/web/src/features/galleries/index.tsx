@@ -2,22 +2,37 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { Plus, Search } from 'lucide-react'
-import { galleryListItem } from '@memora/shared'
+import { galleryListItem, type GalleryListItem } from '@memora/shared'
 import { z } from 'zod'
 import { api } from '@/lib/api'
+import { cn } from '@/lib/utils'
 import { messageOf } from '@/lib/handle-server-error'
 import { useAuthStore } from '@/stores/auth-store'
 import { Header } from '@/components/layout/header'
 import { Main } from '@/components/layout/main'
 import { ThemeSwitch } from '@/components/theme-switch'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
-import { NewGalleryButton, Quota } from './dashboard'
-import { GalleryRow } from './gallery-row'
-import { firstTab, greeting, inTab, TABS, type TabId } from './summary'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Cover, Featured, NewGalleryButton, panel, Quota, RecentCards, Stats } from './dashboard'
+import { featured, greeting } from './summary'
 import { UsageNote, useUsage } from './usage'
+
+const STATUS = {
+  processing: { label: 'Diproses', className: 'bg-warning/15 text-warning' },
+  ready: { label: 'Siap', className: 'bg-success/15 text-success' },
+  failed: { label: 'Gagal', className: 'bg-destructive/15 text-destructive' },
+} as const
+
+const dateFmt = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium' })
+
+function selectionLabel(g: GalleryListItem) {
+  if (!g.submittedAt) return g.selectedCount > 0 ? `${g.selectedCount} dipilih (belum dikirim)` : 'Belum ada'
+  return g.changedSinceSubmit ? `${g.selectedCount} dipilih (diubah setelah kirim)` : `${g.selectedCount} dikirim`
+}
 
 export function GalleriesPage() {
   const { data, error, isPending, refetch } = useQuery({
@@ -28,13 +43,9 @@ export function GalleriesPage() {
   const name = useAuthStore((s) => s.user?.name)
   const [query, setQuery] = useState('')
 
-  const [picked, setPicked] = useState<TabId | null>(null)
-
   const needle = query.trim().toLowerCase()
-  const tab = picked ?? firstTab(data ?? [])
-  // Pencarian melihat semua galeri, apa pun tab yang sedang dibuka.
-  const shown = data?.filter((g) => (needle ? g.title.toLowerCase().includes(needle) : inTab(g, tab))) ?? []
-  const limited = usage.data && (usage.data.limits.maxPhotos !== null || usage.data.limits.maxGalleries !== null)
+  const found = data?.filter((g) => g.title.toLowerCase().includes(needle))
+  const top = data && featured(data)
 
   return (
     <>
@@ -57,19 +68,25 @@ export function GalleriesPage() {
       <Main>
         <div className='mb-6 flex flex-wrap items-end justify-between gap-3'>
           <div>
-            <h2 className='font-serif text-3xl font-semibold tracking-tight sm:text-4xl'>
-              {greeting(new Date().getHours())}
-              {name ? `, ${name.split(' ')[0]}` : ''}
-            </h2>
-            <UsageNote />
+          <h2 className='font-serif text-3xl font-semibold tracking-tight sm:text-4xl'>
+            {greeting(new Date().getHours())}
+            {name ? `, ${name.split(' ')[0]}` : ''}
+          </h2>
+          <UsageNote />
           </div>
-          {data && data.length > 0 && <NewGalleryButton />}
+          {/* Saat kolom kanan belum muat, tombol buat galeri ada di sini */}
+          {data && data.length > 0 && (
+            <div className='w-full sm:w-44 @4xl/content:hidden'>
+              <NewGalleryButton />
+            </div>
+          )}
         </div>
 
         {isPending && (
           <div className='grid gap-3' aria-busy>
-            {Array.from({ length: 3 }, (_, k) => (
-              <Skeleton key={k} className='h-26 w-full rounded-xl' />
+            <Skeleton className='h-52 w-full rounded-xl' />
+            {Array.from({ length: 3 }, (_, i) => (
+              <Skeleton key={i} className='h-12 w-full' />
             ))}
           </div>
         )}
@@ -100,36 +117,84 @@ export function GalleriesPage() {
           </Card>
         )}
 
-        {data && data.length > 0 && (
-          <div className={limited ? 'grid grid-cols-1 items-start gap-6 @4xl/content:grid-cols-[minmax(0,1fr)_16rem]' : ''}>
-            <div className='grid min-w-0 grid-cols-1 gap-3'>
-              {needle ? (
-                <p className='text-sm text-muted-foreground' role='status'>
-                  {shown.length} galeri cocok dengan "{query.trim()}"
-                </p>
-              ) : (
-                <div className='flex flex-wrap gap-2' role='group' aria-label='Saring galeri'>
-                  {TABS.map((t) => (
-                    <Button key={t.id} type='button' size='sm' variant={tab === t.id ? 'default' : 'outline'} aria-pressed={tab === t.id} className='rounded-full' onClick={() => setPicked(t.id)}>
-                      {t.label} ({data.filter((g) => inTab(g, t.id)).length})
-                    </Button>
-                  ))}
-                </div>
+        {data && data.length > 0 && found && (
+          <div className='grid grid-cols-1 gap-6 @4xl/content:grid-cols-[minmax(0,1fr)_16rem]'>
+            <div className='grid min-w-0 grid-cols-1 content-start gap-6'>
+              {!needle && (
+                <>
+                  {top && <Featured g={top} note={top.submittedAt ? 'Pilihan klien sudah masuk' : 'Galeri terbaru'} />}
+                  <Stats list={data} />
+                  <section aria-labelledby='recent-title' className='grid gap-3'>
+                    <h3 id='recent-title' className='font-serif text-2xl font-semibold'>Galeri terbaru</h3>
+                    <RecentCards list={data} />
+                  </section>
+                </>
               )}
 
-              {shown.length === 0 ? (
-                <p className='rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground'>
-                  {needle ? 'Tidak ada galeri dengan judul itu.' : TABS.find((t) => t.id === tab)?.empty}
-                </p>
-              ) : (
-                <ul className='grid grid-cols-1 gap-3'>
-                  {shown.map((g) => (
-                    <GalleryRow key={g.id} g={g} />
-                  ))}
-                </ul>
-              )}
+              <section aria-labelledby='all-title' className={cn(panel, 'overflow-hidden')}>
+                <h3 id='all-title' className='px-4 pt-4 pb-2 font-serif text-2xl font-semibold'>
+                  {needle ? `Hasil pencarian (${found.length})` : 'Semua galeri'}
+                </h3>
+                {found.length === 0 ? (
+                  <p className='px-4 pb-6 text-sm text-muted-foreground'>Tidak ada galeri dengan judul itu.</p>
+                ) : (
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead className='ps-4'>Judul</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead>Foto</TableHead>
+                        <TableHead>Pilihan klien</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {found.map((g) => (
+                        <TableRow key={g.id}>
+                          <TableCell className='ps-4'>
+                            <Link to='/galleries/$id' params={{ id: g.id }} className='flex items-center gap-3 underline-offset-4 hover:underline'>
+                              <Cover g={g} className='size-10 shrink-0 overflow-hidden rounded-md' />
+                              <span>
+                                <span className='block font-medium'>{g.title}</span>
+                                <span className='block text-xs text-muted-foreground'>{dateFmt.format(new Date(g.createdAt))}</span>
+                              </span>
+                            </Link>
+                          </TableCell>
+                          <TableCell>
+                            <div className='flex flex-wrap items-center gap-1'>
+                              <Badge variant='outline' className={`border-0 ${STATUS[g.status].className}`}>
+                                {STATUS[g.status].label}
+                              </Badge>
+                              {g.accessClosed && (
+                                <Badge variant='outline' className='border-0 bg-muted text-muted-foreground'>
+                                  Akses ditutup
+                                </Badge>
+                              )}
+                            </div>
+                          </TableCell>
+                          <TableCell className='min-w-32'>
+                            <p className='text-sm tabular-nums'>
+                              {g.ready}/{g.total}
+                              {g.failed > 0 && <span className='ms-1 text-destructive'>({g.failed} gagal)</span>}
+                            </p>
+                            <div className='mt-1 h-1.5 w-24 rounded-full bg-muted' aria-hidden>
+                              <div className='h-full rounded-full bg-primary' style={{ width: `${g.total ? (g.ready / g.total) * 100 : 0}%` }} />
+                            </div>
+                          </TableCell>
+                          <TableCell>{selectionLabel(g)}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                )}
+              </section>
             </div>
-            {limited && usage.data && <Quota usage={usage.data} />}
+
+            <aside className='grid min-w-0 grid-cols-1 content-start gap-4'>
+              <div className='hidden @4xl/content:block'>
+                <NewGalleryButton />
+              </div>
+              {usage.data && <Quota usage={usage.data} />}
+            </aside>
           </div>
         )}
       </Main>

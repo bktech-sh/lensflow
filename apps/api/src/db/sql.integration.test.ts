@@ -12,7 +12,6 @@ import { authSession, galleryCreated } from '@memora/shared'
 import { createApp } from '../app.js'
 import { createDrizzleAuthStore } from '../auth/drizzle-store.js'
 import { createGoogleVerifier } from '../auth/google.js'
-import { generateInviteCode, hashInviteCode, normalizeInviteCode } from '../auth/invites.js'
 import { hashPassword } from '../auth/password.js'
 import { createRateLimiter } from '../auth/rate-limit.js'
 import { secretKey } from '../auth/tokens.js'
@@ -57,7 +56,7 @@ describe('migrasi', () => {
   it('semua tabel memakai RLS tanpa policy (Data API Supabase menolak semua akses)', async () => {
     const rows = (await db.execute(sql`select c.relname, c.relrowsecurity from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r'`)) as unknown as { rows: Array<{ relname: string; relrowsecurity: boolean }> }
     const tables = rows.rows.filter((r) => !r.relname.startsWith('__'))
-    expect(tables.map((t) => t.relname).sort()).toEqual(['galleries', 'invite_codes', 'notifications', 'photos', 'refresh_tokens', 'selections', 'studios', 'users'])
+    expect(tables.map((t) => t.relname).sort()).toEqual(['clients', 'galleries', 'invite_codes', 'notifications', 'photos', 'refresh_tokens', 'selections', 'studios', 'users'])
     for (const t of tables) expect(t.relrowsecurity, t.relname).toBe(true)
     const policies = (await db.execute(sql`select count(*)::int as n from pg_policies`)) as unknown as { rows: Array<{ n: number }> }
     expect(policies.rows[0]!.n).toBe(0)
@@ -473,116 +472,6 @@ describe('alur penuh lewat HTTP dengan SQL asli', () => {
   })
 })
 
-describe('Pendaftaran dengan kode undangan (SQL asli)', () => {
-  const NOW = new Date('2026-12-22T00:00:00Z')
-  const hashOf = (code: string) => hashInviteCode(normalizeInviteCode(code))
-  const addInvite = async (o: { maxUses?: number; expiresAt?: Date | null; revokedAt?: Date | null } = {}) => {
-    const code = generateInviteCode()
-    await db.insert(schema.inviteCodes).values({ codeHash: hashOf(code), maxUses: o.maxUses ?? 1, expiresAt: o.expiresAt ?? null, revokedAt: o.revokedAt ?? null })
-    return code
-  }
-  const reg = (codeHash: string, email: string, studioName = 'Studio Baru') => {
-    let n = 0
-    return createDrizzleAuthStore(db).registerWithInvite({ codeHash, email, name: 'Baru', studioName, passwordHash: 'hash-uji', newSlug: () => `studio-baru-${email.split('@')[0]}-${n++}`, now: NOW })
-  }
-  const usedOf = async (code: string) => (await db.select().from(schema.inviteCodes).where(eq(schema.inviteCodes.codeHash, hashOf(code))))[0]!.usedCount
-
-  it('berhasil: jatah naik 1, studio dan pengguna baru terbentuk, pengguna menunjuk kode itu', async () => {
-    const code = await addInvite()
-    const r = await reg(hashOf(code), 'n1@studio.test')
-    expect(r.ok).toBe(true)
-    expect(await usedOf(code)).toBe(1)
-    const u = (await db.select().from(schema.users).where(eq(schema.users.email, 'n1@studio.test')))[0]!
-    const inv = (await db.select().from(schema.inviteCodes).where(eq(schema.inviteCodes.codeHash, hashOf(code))))[0]!
-    expect(u.inviteId).toBe(inv.id)
-    expect((await createDrizzleAuthStore(db).userByEmail('n1@studio.test'))?.studioName).toBe('Studio Baru')
-  })
-
-  it('dua pendaftar bersamaan dengan kode sekali pakai: tepat satu menang, yang kalah tidak meninggalkan studio atau pengguna', async () => {
-    const code = await addInvite()
-    const studiosBefore = (await db.select().from(schema.studios)).length
-    const [a, b] = await Promise.all([reg(hashOf(code), 'r1@studio.test', 'Balapan 1'), reg(hashOf(code), 'r2@studio.test', 'Balapan 2')])
-    expect([a.ok, b.ok].filter(Boolean)).toHaveLength(1)
-    const loser = [a, b].find((x) => !x.ok)!
-    expect(loser).toEqual({ ok: false, reason: 'invalid_code' })
-    expect(await usedOf(code)).toBe(1)
-    expect((await db.select().from(schema.studios)).length).toBe(studiosBefore + 1)
-    const emails = (await db.select().from(schema.users)).map((u) => u.email)
-    expect(emails.filter((e) => e === 'r1@studio.test' || e === 'r2@studio.test')).toHaveLength(1)
-  })
-
-  it('jatah 3: tiga berhasil berurutan, keempat ditolak dan used_count tidak melewati max_uses', async () => {
-    const code = await addInvite({ maxUses: 3 })
-    for (const i of [1, 2, 3]) expect((await reg(hashOf(code), `m${i}@studio.test`)).ok).toBe(true)
-    expect(await reg(hashOf(code), 'm4@studio.test')).toEqual({ ok: false, reason: 'invalid_code' })
-    expect(await usedOf(code)).toBe(3)
-  })
-
-  it('email sudah ada: semuanya dibatalkan (jatah kode tidak berkurang, studio tidak tertinggal)', async () => {
-    const code = await addInvite()
-    const studiosBefore = (await db.select().from(schema.studios)).length
-    expect(await reg(hashOf(code), 'a@studio.test', 'Studio Duplikat')).toEqual({ ok: false, reason: 'email_taken' })
-    expect(await usedOf(code)).toBe(0)
-    expect((await db.select().from(schema.studios)).length).toBe(studiosBefore)
-    // kode yang sama masih berguna untuk email lain
-    expect((await reg(hashOf(code), 'setelah-gagal@studio.test')).ok).toBe(true)
-  })
-
-  it('kode dicabut, kedaluwarsa, atau tidak ada: ditolak, tidak ada yang dibuat', async () => {
-    const usersBefore = (await db.select().from(schema.users)).length
-    const revoked = await addInvite({ revokedAt: new Date('2026-12-01T00:00:00Z') })
-    const expired = await addInvite({ expiresAt: new Date('2026-12-21T00:00:00Z') })
-    for (const [i, c] of [revoked, expired, generateInviteCode()].entries()) {
-      expect(await reg(hashOf(c), `x${i}@studio.test`)).toEqual({ ok: false, reason: 'invalid_code' })
-    }
-    expect((await db.select().from(schema.users)).length).toBe(usersBefore)
-  })
-
-  it('inviteUsable cocok dengan aturan yang sama (aktif, dicabut, kedaluwarsa, habis, tidak ada)', async () => {
-    const s = createDrizzleAuthStore(db)
-    const ok = await addInvite()
-    const revoked = await addInvite({ revokedAt: NOW })
-    const expired = await addInvite({ expiresAt: NOW }) // kedaluwarsa tepat saat ini = sudah tidak berlaku
-    const used = await addInvite()
-    await reg(hashOf(used), 'habis@studio.test')
-    expect(await s.inviteUsable(hashOf(ok), NOW)).toBe(true)
-    for (const c of [revoked, expired, used, generateInviteCode()]) expect(await s.inviteUsable(hashOf(c), NOW)).toBe(false)
-  })
-
-  it('basis data menolak used_count melebihi max_uses (CHECK) dan hash kode ganda (indeks unik)', async () => {
-    const code = await addInvite()
-    await expect(db.update(schema.inviteCodes).set({ usedCount: 2 }).where(eq(schema.inviteCodes.codeHash, hashOf(code)))).rejects.toThrow()
-    await expect(db.insert(schema.inviteCodes).values({ codeHash: hashOf(code) })).rejects.toThrow()
-  })
-
-  it('alur HTTP penuh dengan Drizzle: daftar, masuk, dan studio baru terpisah dari studio lain', async () => {
-    const code = await addInvite()
-    const origins = ['http://localhost:5391']
-    const store = createDrizzleGalleryStore(db)
-    const storage = memoryStorage()
-    const processor = createGalleryProcessor({ store, storage, drive: createDriveClient({ fetchFn: async () => new Response('x', { status: 500 }), retryDelayMs: 0 }), log: () => undefined })
-    const app = createApp({
-      pingDb: async () => true,
-      webOrigins: origins,
-      galleries: { store, processor, storage, log: () => {}, limiter: createRateLimiter(), folderSource: null },
-      notifications: { store: createDrizzleNotificationStore(db), emailAvailable: false },
-      client: { store, storage, limiter: createRateLimiter(), clientIp: () => '203.0.113.9' },
-      auth: { store: createDrizzleAuthStore(db), google: null, jwtKey: secretKey('rahasia-uji-yang-panjang-sekali-0123456789'), cookieSecure: false, webOrigins: origins, limiter: createRateLimiter(), clientIp: () => '203.0.113.9' },
-    })
-    const post = (p: string, b: unknown) => app.request(p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) })
-    const res = await post('/api/auth/register', { code, name: 'Lewat HTTP', studioName: 'Studio HTTP', email: 'http@studio.test', password: 'kata-sandi-baru-12345' })
-    expect(res.status).toBe(201)
-    const session = authSession.parse(await res.json())
-    expect(session.user.studioId).not.toBe(studioA)
-    expect(session.user.studioId).not.toBe(studioB)
-    expect((await post('/api/auth/login', { email: 'http@studio.test', password: 'kata-sandi-baru-12345' })).status).toBe(200)
-    // pemakaian kedua kode yang sama ditolak
-    expect((await post('/api/auth/register', { code, name: 'X', studioName: 'Y', email: 'dua@studio.test', password: 'kata-sandi-baru-12345' })).status).toBe(403)
-    const slug = (await db.select().from(schema.studios).where(eq(schema.studios.id, session.user.studioId)))[0]!.slug
-    expect(slug).toMatch(/^studio-http-[a-z0-9]{6}$/)
-  })
-})
-
 describe('Kuota studio (SQL asli)', () => {
   const input = (n: string) => ({ title: `Galeri ${n}`, maxSelect: null, clientToken: `quota-${n}-`.padEnd(32, 'q') })
   const ids = (n: number, tag = 'd') => Array.from({ length: n }, (_, i) => `${tag}${i}`)
@@ -774,5 +663,22 @@ describe('Daftar terbuka lewat Google (SQL asli)', () => {
     const usage = await app.request('/api/galleries/usage', { headers: { Authorization: `Bearer ${session.accessToken}` } })
     expect(await usage.json()).toMatchObject({ plan: 'free', used: { galleries: 0, photos: 0 } })
     expect((await post('/api/auth/google/signup', { credential: cred, nonce, acceptTerms: false })).status).toBe(400)
+  })
+})
+
+describe('klien (SQL asli)', () => {
+  it('hitungan galeri, isolasi studio, dan tautan lepas saat klien dihapus', async () => {
+    const s = createDrizzleGalleryStore(db)
+    const c = await s.insertClient(studioA, { name: 'Cila', location: 'Depok', whatsapp: '6281234567890' })
+    const g = await s.insertGallery(studioA, { title: 'Klien', maxSelect: null, clientToken: 'token-klien-sql-0001', clientId: c.id }, ['f1'])
+    expect((await s.listClients(studioA)).find((x) => x.id === c.id)?.galleries).toBe(1)
+    expect(await s.listClients(studioB)).toEqual([])
+    expect(await s.getClient(studioB, c.id)).toBeNull()
+    expect(await s.updateClient(studioB, c.id, { name: 'x', location: '', whatsapp: '6281234567890' })).toBe(false)
+    expect(await s.deleteClient(studioB, c.id)).toBe(false)
+    expect((await s.getForStudio(studioA, g.id))?.client?.name).toBe('Cila')
+    expect((await s.getByClientToken('token-klien-sql-0001'))?.client).toBeUndefined()
+    expect(await s.deleteClient(studioA, c.id)).toBe(true)
+    expect((await s.getForStudio(studioA, g.id))?.gallery.clientId).toBeNull()
   })
 })

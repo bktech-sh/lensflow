@@ -23,16 +23,6 @@ export interface NewRefresh {
   expiresAt: Date
 }
 
-export interface RegisterWithInvite {
-  codeHash: string
-  email: string
-  name: string
-  studioName: string
-  passwordHash: string
-  /** Dipanggil lagi bila slug bentrok. */
-  newSlug: () => string
-  now: Date
-}
 export interface RegisterWithGoogle {
   sub: string
   email: string
@@ -42,7 +32,6 @@ export interface RegisterWithGoogle {
   now: Date
 }
 export type RegisterGoogleResult = { ok: true; user: UserRecord } | { ok: false; reason: 'taken' }
-export type RegisterResult = { ok: true; user: UserRecord } | { ok: false; reason: 'invalid_code' | 'email_taken' }
 
 /** Akses data auth. Dipisah dari rute supaya logika bisa diuji tanpa database. */
 export interface AuthStore {
@@ -60,14 +49,6 @@ export interface AuthStore {
   updateProfile(userId: string, profile: { name: string; studioName: string }): Promise<boolean>
   /** Mengganti hash kata sandi dan mencabut SEMUA refresh token pengguna, dalam satu transaksi. False bila pengguna tidak ada. */
   changePassword(userId: string, passwordHash: string, now: Date): Promise<boolean>
-  /** Pemeriksaan murah (tanpa mengubah apa pun): kode ada, belum dicabut, belum kedaluwarsa, masih ada sisa pakai. */
-  inviteUsable(codeHash: string, now: Date): Promise<boolean>
-  /**
-   * Satu transaksi: pakai satu jatah kode, buat studio, buat pengguna. Jatah dipakai lewat satu UPDATE bersyarat,
-   * jadi kode sekali pakai tidak bisa dipakai dua pendaftar bersamaan. Bila email sudah ada, semuanya dibatalkan
-   * dan jatah kode tidak berkurang.
-   */
-  registerWithInvite(input: RegisterWithInvite): Promise<RegisterResult>
   /**
    * Daftar terbuka: buat studio dan pengguna (tanpa kata sandi, terkunci ke identitas Google) dalam satu transaksi,
    * mencatat waktu persetujuan ketentuan. Bila email atau identitas Google sudah ada, semuanya dibatalkan ('taken').

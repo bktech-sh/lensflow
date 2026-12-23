@@ -3,6 +3,7 @@ import { cors } from 'hono/cors';
 import { secureHeaders } from 'hono/secure-headers';
 import { requestId } from 'hono/request-id';
 import { createAuthRoutes, requireAuth, type AuthDeps } from './auth/routes.js';
+import { createClientBookRoutes } from './clients/routes.js';
 import { createGalleryRoutes, type GalleryDeps } from './galleries/routes.js';
 import { createClientRoutes, type ClientDeps } from './galleries/client-routes.js';
 import { createNotificationRoutes, type NotificationRouteDeps } from './notifications/routes.js';
@@ -31,6 +32,11 @@ export function createApp({ pingDb, webOrigins, auth, galleries, client, notific
   app.route(
     '/api/galleries',
     createGalleryRoutes({ ...galleries, authenticate: requireAuth({ store: auth.store, jwtKey: auth.jwtKey, ...(auth.now ? { now: auth.now } : {}) }) })
+  );
+
+  app.route(
+    '/api/clients',
+    createClientBookRoutes({ store: galleries.store, authenticate: requireAuth({ store: auth.store, jwtKey: auth.jwtKey, ...(auth.now ? { now: auth.now } : {}) }) })
   );
 
   app.route(

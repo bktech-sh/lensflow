@@ -11,6 +11,7 @@ export function toListItem(g: GallerySummary): GalleryListItem {
   return {
     id: g.id,
     title: g.title,
+    cover: g.cover,
     status: g.status,
     createdAt: g.createdAt.toISOString(),
     total: g.total,
@@ -23,7 +24,7 @@ export function toListItem(g: GallerySummary): GalleryListItem {
   }
 }
 
-export function toDetail({ gallery: g, photos, selectedPositions }: GalleryFull): GalleryDetail {
+export function toDetail({ gallery: g, photos, selectedPositions, client }: GalleryFull): GalleryDetail {
   const picked = new Set(selectedPositions)
   return {
     id: g.id,
@@ -52,5 +53,6 @@ export function toDetail({ gallery: g, photos, selectedPositions }: GalleryFull)
       selected: picked.has(p.position),
     })),
     submittedPositions: g.submittedPositions ?? [],
+    client: client ? { id: client.id, name: client.name, whatsapp: client.whatsapp } : null,
   }
 }

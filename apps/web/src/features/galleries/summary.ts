@@ -1,22 +1,19 @@
 import { type GalleryListItem } from '@memora/shared'
 
-export const TABS = [
-  { id: 'edit', label: 'Perlu diedit', empty: 'Belum ada pilihan klien yang masuk.' },
-  { id: 'waiting', label: 'Menunggu klien', empty: 'Tidak ada klien yang sedang ditunggu.' },
-  { id: 'all', label: 'Semua', empty: 'Belum ada galeri.' },
-] as const
-export type TabId = (typeof TABS)[number]['id']
-
-/** Klien sudah mengirim pilihan: giliran fotografer. Sebelum itu, selama link masih bisa dipakai, giliran klien. */
-export function inTab(g: GalleryListItem, tab: TabId) {
-  if (tab === 'edit') return g.submittedAt !== null
-  if (tab === 'waiting') return g.submittedAt === null && g.status === 'ready' && !g.accessClosed
-  return true
+/** Angka ringkas dashboard, dihitung dari daftar galeri yang sudah dimuat. */
+export function summarize(list: GalleryListItem[]) {
+  return {
+    galleries: list.length,
+    photos: list.reduce((n, g) => n + g.ready, 0),
+    received: list.filter((g) => g.submittedAt).length,
+    waiting: list.filter((g) => !g.submittedAt && g.status === 'ready' && !g.accessClosed).length,
+  }
 }
 
-/** Tab pembuka: yang pertama berisi, supaya halaman tidak dibuka dalam keadaan kosong. */
-export function firstTab(list: GalleryListItem[]): TabId {
-  return TABS.find((t) => list.some((g) => inTab(g, t.id)))?.id ?? 'all'
+/** Galeri untuk banner: pilihan klien yang paling baru masuk, kalau belum ada maka galeri terbaru yang punya foto. */
+export function featured(list: GalleryListItem[]): GalleryListItem | undefined {
+  const submitted = list.filter((g) => g.submittedAt).sort((a, b) => b.submittedAt!.localeCompare(a.submittedAt!))
+  return submitted[0] ?? list.find((g) => g.cover !== null) ?? list[0]
 }
 
 export function greeting(hour: number) {

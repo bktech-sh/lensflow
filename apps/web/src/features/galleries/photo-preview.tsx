@@ -8,12 +8,16 @@ import { AuthImage } from './auth-image'
 
 type Photo = GalleryDetail['photos'][number]
 
+/** Foto yang tampil sebelum "Lihat selengkapnya": 5 x 2 di layar lebar, 2 x 5 di HP. */
+const PREVIEW_LIMIT = 10
+
 const label = (p: Photo) => p.name ?? `Foto ${p.position + 1}`
 
 /** Pratinjau foto untuk fotografer: grid thumbnail, penanda foto pilihan klien, dan lightbox. */
 export function PhotoPreview({ galleryId, photos, selectedCount }: { galleryId: string; photos: Photo[]; selectedCount: number }) {
   const [onlyPicked, setOnlyPicked] = useState(false)
   const [open, setOpen] = useState<number | null>(null) // indeks di `shown`
+  const [expanded, setExpanded] = useState(false)
 
   const ready = useMemo(() => photos.filter((p) => p.status === 'ready').sort((a, b) => a.position - b.position), [photos])
   const shown = useMemo(() => (onlyPicked ? ready.filter((p) => p.selected) : ready), [ready, onlyPicked])
@@ -42,8 +46,9 @@ export function PhotoPreview({ galleryId, photos, selectedCount }: { galleryId: 
       {shown.length === 0 ? (
         <p className='text-sm text-muted-foreground'>Belum ada foto yang dipilih klien.</p>
       ) : (
-        <ul className='grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-2'>
-          {shown.map((p, i) => (
+        <ul className='grid grid-cols-2 gap-2 sm:grid-cols-5'>
+          {/* Foto di luar batas tidak dipasang sama sekali, jadi gambarnya tidak diunduh. */}
+          {(expanded ? shown : shown.slice(0, PREVIEW_LIMIT)).map((p, i) => (
             <li key={p.position}>
               <button
                 type='button'
@@ -62,6 +67,12 @@ export function PhotoPreview({ galleryId, photos, selectedCount }: { galleryId: 
             </li>
           ))}
         </ul>
+      )}
+
+      {shown.length > PREVIEW_LIMIT && (
+        <Button type='button' variant='outline' className='justify-self-center rounded-full px-5' aria-expanded={expanded} onClick={() => setExpanded((v) => !v)}>
+          {expanded ? 'Tampilkan lebih sedikit' : `Lihat selengkapnya (${shown.length - PREVIEW_LIMIT})`}
+        </Button>
       )}
 
       <Dialog open={current !== undefined} onOpenChange={(o) => !o && setOpen(null)}>

@@ -45,3 +45,10 @@ describe('selectionSummary', () => {
     expect(selectionSummary({ submittedAt: 'x', changedSinceSubmit: true }, 4)).toMatch(/mengubah pilihan/)
   })
 })
+
+describe('whatsappUrl dengan nomor', () => {
+  it('langsung menuju nomor klien, tanpa nomor tetap seperti semula', () => {
+    expect(whatsappUrl('A', 'https://x/s/1', '6281234567890').startsWith('https://wa.me/6281234567890?text=')).toBe(true)
+    expect(whatsappUrl('A', 'https://x/s/1').startsWith('https://wa.me/?text=')).toBe(true)
+  })
+})

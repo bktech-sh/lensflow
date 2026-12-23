@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { Hono, type MiddlewareHandler } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { z } from 'zod'
-import { createFolderGalleryRequest, createGalleryRequest, folderPreviewRequest, MAX_PHOTOS, parseFolderLink, PLANS, quotaMessage, retryGalleryRequest, setAccessInput, type FolderPreview, type GalleryCreated, type StudioUsage } from '@memora/shared'
+import { createFolderGalleryRequest, createGalleryRequest, folderPreviewRequest, MAX_PHOTOS, parseFolderLink, PLANS, quotaMessage, retryGalleryRequest, setAccessInput, setGalleryClientInput, type FolderPreview, type GalleryCreated, type StudioUsage } from '@memora/shared'
 import type { RateLimiter } from '../auth/rate-limit.js'
 import type { AuthEnv } from '../auth/routes.js'
 import { galleryPrefix, imageKey, sniffImageType, type Storage } from '../storage/index.js'
@@ -94,6 +94,12 @@ export function createGalleryRoutes({ store, processor, storage, authenticate, l
     const body: unknown = await c.req.json().catch(() => null)
     const { studioId } = c.get('auth')
 
+    // Klien opsional. Harus milik studio ini; diperiksa sebelum membaca Drive.
+    const chosen = setGalleryClientInput.partial().safeParse(body)
+    if (!chosen.success) return c.json({ error: 'permintaan tidak valid' }, 400)
+    const clientId = chosen.data.clientId ?? null
+    if (clientId && !(await store.getClient(studioId, clientId))) return c.json({ error: 'klien tidak ditemukan' }, 404)
+
     let input: { title: string; maxSelect: number | null; sourceFolderId?: string }
     let driveFileIds: string[]
     let driveAuth: DriveAuth
@@ -120,7 +126,7 @@ export function createGalleryRoutes({ store, processor, storage, authenticate, l
     }
 
     const clientToken = randomBytes(24).toString('base64url')
-    const made = await store.createWithinQuota(studioId, { ...input, clientToken }, driveFileIds)
+    const made = await store.createWithinQuota(studioId, { ...input, clientId, clientToken }, driveFileIds)
     if (!made.ok) {
       // 403, bukan 401: 401 berarti sesi habis dan membuat dashboard mengeluarkan pengguna.
       return c.json({ error: quotaMessage(made.plan, made.denial, driveFileIds.length), code: `quota_${made.denial.reason}`, limit: made.denial.limit, used: made.denial.used }, 403)
@@ -168,6 +174,19 @@ export function createGalleryRoutes({ store, processor, storage, authenticate, l
       await store.updateGallery(full.gallery.id, { accessClosedAt: parsed.data.closed ? new Date() : null })
     }
     return c.json({ accessClosed: parsed.data.closed })
+  })
+
+  app.patch('/:id/client', async (c) => {
+    const id = idParam.safeParse(c.req.param('id'))
+    const { studioId } = c.get('auth')
+    const full = id.success ? await store.getForStudio(studioId, id.data) : null
+    if (!full) return c.json({ error: 'galeri tidak ditemukan' }, 404)
+    const parsed = setGalleryClientInput.safeParse(await c.req.json().catch(() => null))
+    if (!parsed.success) return c.json({ error: 'permintaan tidak valid' }, 400)
+    const { clientId } = parsed.data
+    if (clientId && !(await store.getClient(studioId, clientId))) return c.json({ error: 'klien tidak ditemukan' }, 404)
+    await store.setGalleryClient(full.gallery.id, clientId)
+    return c.body(null, 204)
   })
 
   // Hapus permanen: gambar di storage, lalu baris DB (foto dan pilihan ikut lewat cascade).

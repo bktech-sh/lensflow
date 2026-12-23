@@ -1,23 +1,12 @@
 import { randomUUID } from 'node:crypto'
-import { generateInviteCode, hashInviteCode, normalizeInviteCode } from './invites.js'
-import type { AuthStore, NewRefresh, RefreshRecord, RegisterGoogleResult, RegisterResult, UserRecord } from './store.js'
-
-interface MemInvite {
-  id: string
-  maxUses: number
-  usedCount: number
-  expiresAt: Date | null
-  revokedAt: Date | null
-}
+import type { AuthStore, NewRefresh, RefreshRecord, RegisterGoogleResult, UserRecord } from './store.js'
 
 /** Implementasi di memori, hanya untuk tes. */
 export function createMemoryAuthStore(seed: UserRecord[] = []) {
   const userList = new Map(seed.map((u) => [u.id, { ...u }]))
   const refresh = new Map<string, RefreshRecord & { tokenHash: string }>()
-  const invites = new Map<string, MemInvite>()
   /** userId -> waktu persetujuan ketentuan (untuk tes). */
   const termsAccepted = new Map<string, Date>()
-  const usable = (r: MemInvite | undefined, now: Date) => !!r && !r.revokedAt && (!r.expiresAt || r.expiresAt > now) && r.usedCount < r.maxUses
 
   const store: AuthStore = {
     async userByEmail(email) {
@@ -74,46 +63,12 @@ export function createMemoryAuthStore(seed: UserRecord[] = []) {
       termsAccepted.set(user.id, i.now)
       return { ok: true, user }
     },
-    async inviteUsable(codeHash, now) {
-      return usable(invites.get(codeHash), now)
-    },
-    async registerWithInvite(i): Promise<RegisterResult> {
-      // Tanpa await di antara pemeriksaan dan pemakaian jatah: setara dengan UPDATE bersyarat atomik di database.
-      const inv = invites.get(i.codeHash)
-      if (!inv || !usable(inv, i.now)) return { ok: false, reason: 'invalid_code' }
-      if ([...userList.values()].some((u) => u.email === i.email)) return { ok: false, reason: 'email_taken' }
-      inv.usedCount += 1
-      const user: UserRecord = {
-        id: randomUUID(),
-        email: i.email,
-        name: i.name,
-        passwordHash: i.passwordHash,
-        googleSub: null,
-        studioId: randomUUID(),
-        studioName: i.studioName,
-      }
-      userList.set(user.id, user)
-      return { ok: true, user }
-    },
   }
   return {
     store,
     users: userList,
     tokens: refresh,
-    invites,
     termsAccepted,
-    /** Untuk tes: buat kode undangan, mengembalikan kode asli (yang disimpan hanya hash-nya). */
-    addInvite(opts: { maxUses?: number; expiresAt?: Date | null; revokedAt?: Date | null } = {}) {
-      const code = generateInviteCode()
-      invites.set(hashInviteCode(normalizeInviteCode(code)), {
-        id: randomUUID(),
-        maxUses: opts.maxUses ?? 1,
-        usedCount: 0,
-        expiresAt: opts.expiresAt ?? null,
-        revokedAt: opts.revokedAt ?? null,
-      })
-      return code
-    },
     /** Untuk tes: hapus pengguna seolah akun dihapus admin. */
     deleteUser: (id: string) => userList.delete(id),
   }

@@ -24,7 +24,7 @@ export const studios = pgTable('studios', {
 }, (t) => [uniqueIndex('studios_slug_uq').on(t.slug)]).enableRLS();
 
 /**
- * Kode undangan untuk pendaftaran fotografer. Hanya hash SHA-256 yang disimpan; kode aslinya tampil sekali saat dibuat.
+ * TIDAK DIPAKAI LAGI: pendaftaran dengan kode undangan sudah dihapus. Tabel dibiarkan agar tidak perlu migrasi.
  * used_count naik lewat satu UPDATE bersyarat, jadi kode sekali pakai tidak bisa dipakai dua orang bersamaan.
  */
 export const inviteCodes = pgTable('invite_codes', {
@@ -78,10 +78,24 @@ export const refreshTokens = pgTable('refresh_tokens', {
   index('refresh_tokens_family_idx').on(t.familyId),
 ]).enableRLS();
 
+/** Klien milik studio (orang yang difoto). Data pribadi: hanya terlihat oleh studio pemiliknya. */
+export const clients = pgTable('clients', {
+  id: id(),
+  studioId: uuid('studio_id').notNull().references(() => studios.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  /** Lokasi foto. Boleh kosong. */
+  location: text('location').notNull().default(''),
+  /** Nomor WhatsApp, hanya angka, diawali kode negara (mis. 62812...). */
+  whatsapp: text('whatsapp').notNull(),
+  createdAt: createdAt(),
+}, (t) => [index('clients_studio_idx').on(t.studioId, t.name)]).enableRLS();
+
 export const galleries = pgTable('galleries', {
   id: id(),
   studioId: uuid('studio_id').notNull().references(() => studios.id, { onDelete: 'cascade' }),
   title: text('title').notNull(),
+  /** Klien galeri ini. Menghapus klien tidak menghapus galerinya. */
+  clientId: uuid('client_id').references(() => clients.id, { onDelete: 'set null' }),
   maxSelect: integer('max_select'),
   status: processingStatus('status').notNull().default('processing'),
   error: text('error'),

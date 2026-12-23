@@ -1,13 +1,14 @@
 import { and, count, eq, inArray, sql } from 'drizzle-orm'
 import { quotaCheck, type PlanId } from '@memora/shared'
 import type { Db } from '../db/client.js'
-import { galleries, photos, selections, studios } from '../db/schema.js'
+import { clients, galleries, photos, selections, studios } from '../db/schema.js'
 import type { GalleryByToken, GalleryFull, GalleryRow, GalleryStore, GallerySummary, PhotoPatch, PhotoRow } from './store.js'
 
 const galleryCols = {
   id: galleries.id,
   studioId: galleries.studioId,
   title: galleries.title,
+  clientId: galleries.clientId,
   maxSelect: galleries.maxSelect,
   status: galleries.status,
   error: galleries.error,
@@ -18,6 +19,7 @@ const galleryCols = {
   sourceFolderId: galleries.sourceFolderId,
   createdAt: galleries.createdAt,
 }
+const clientCols = { id: clients.id, name: clients.name, location: clients.location, whatsapp: clients.whatsapp }
 const photoCols = {
   id: photos.id,
   galleryId: photos.galleryId,
@@ -72,7 +74,10 @@ export function createDrizzleGalleryStore(db: Db): GalleryStore {
       if (!gallery) return null
       const rows: PhotoRow[] = await db.select(photoCols).from(photos).where(eq(photos.galleryId, id)).orderBy(photos.position)
       const picked = await selectedByGallery(and(eq(galleries.id, id), eq(galleries.studioId, studioId))!)
-      return { gallery, photos: rows, selectedPositions: picked.get(id) ?? [] }
+      const [client] = gallery.clientId
+        ? await db.select(clientCols).from(clients).where(and(eq(clients.id, gallery.clientId), eq(clients.studioId, studioId))).limit(1)
+        : []
+      return { gallery, photos: rows, selectedPositions: picked.get(id) ?? [], client: client ?? null }
     },
 
     async insertGallery(studioId, input, driveFileIds): Promise<GalleryRow> {
@@ -181,6 +186,36 @@ export function createDrizzleGalleryStore(db: Db): GalleryStore {
     async deleteGallery(studioId, galleryId) {
       const rows = await db.delete(galleries).where(and(eq(galleries.id, galleryId), eq(galleries.studioId, studioId))).returning({ id: galleries.id })
       return rows.length > 0
+    },
+
+    async listClients(studioId) {
+      return db
+        .select({ ...clientCols, galleries: sql<number>`count(${galleries.id})`.mapWith(Number) })
+        .from(clients)
+        .leftJoin(galleries, eq(galleries.clientId, clients.id))
+        .where(eq(clients.studioId, studioId))
+        .groupBy(clients.id)
+        .orderBy(sql`lower(${clients.name})`)
+    },
+    async getClient(studioId, id) {
+      const [row] = await db.select(clientCols).from(clients).where(and(eq(clients.id, id), eq(clients.studioId, studioId))).limit(1)
+      return row ?? null
+    },
+    async insertClient(studioId, data) {
+      const [row] = await db.insert(clients).values({ studioId, ...data }).returning(clientCols)
+      if (!row) throw new Error('gagal menyimpan klien')
+      return row
+    },
+    async updateClient(studioId, id, data) {
+      const rows = await db.update(clients).set(data).where(and(eq(clients.id, id), eq(clients.studioId, studioId))).returning({ id: clients.id })
+      return rows.length > 0
+    },
+    async deleteClient(studioId, id) {
+      const rows = await db.delete(clients).where(and(eq(clients.id, id), eq(clients.studioId, studioId))).returning({ id: clients.id })
+      return rows.length > 0
+    },
+    async setGalleryClient(galleryId, clientId) {
+      await db.update(galleries).set({ clientId }).where(eq(galleries.id, galleryId))
     },
 
     async failInterrupted() {

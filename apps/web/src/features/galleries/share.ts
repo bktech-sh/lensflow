@@ -6,9 +6,9 @@ export function clientUrl(origin: string, token: string): string {
 }
 
 /** Link WhatsApp dengan pesan siap kirim. Tanpa nomor: fotografer memilih penerimanya sendiri. */
-export function whatsappUrl(title: string, link: string): string {
+export function whatsappUrl(title: string, link: string, phone = ''): string {
   const text = `Halo, foto "${title}" sudah siap dipilih. Buka link ini, tandai hati pada foto yang ingin diedit, lalu tekan Kirim pilihan:\n${link}`
-  return `https://wa.me/?text=${encodeURIComponent(text)}`
+  return `https://wa.me/${phone}?text=${encodeURIComponent(text)}`
 }
 
 /** Nama file foto yang dipilih klien, satu per baris, urut sesuai posisi. Untuk dicari di Lightroom. */

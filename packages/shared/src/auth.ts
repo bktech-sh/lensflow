@@ -44,16 +44,6 @@ export const changePasswordInput = z.object({
 });
 export type ChangePasswordInput = z.infer<typeof changePasswordInput>;
 
-/** Pendaftaran fotografer baru. Hanya bisa dengan kode undangan dari admin. */
-export const registerInput = z.object({
-  code: z.string().trim().min(8).max(64),
-  name: z.string().trim().min(1).max(100),
-  studioName: z.string().trim().min(1).max(100),
-  email: z.string().trim().toLowerCase().pipe(z.email()),
-  password: z.string().min(PASSWORD_MIN).max(PASSWORD_MAX),
-});
-export type RegisterInput = z.infer<typeof registerInput>;
-
 /** Daftar terbuka lewat Google: sama dengan login Google, ditambah persetujuan Ketentuan Layanan yang eksplisit. */
 export const googleSignupInput = googleLoginInput.extend({ acceptTerms: z.literal(true) });
 export type GoogleSignupInput = z.infer<typeof googleSignupInput>;

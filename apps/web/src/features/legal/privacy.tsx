@@ -55,6 +55,13 @@ export function PrivacyPage() {
             ]}
           />
           <p>
+            <strong>Daftar klien:</strong> bila fotografer mengisinya, kami menyimpan nama klien, lokasi
+            foto, dan nomor WhatsApp. Data ini hanya terlihat oleh studio yang mengisinya, tidak tampil di
+            halaman galeri klien, dan bisa dihapus fotografer kapan saja. Fotografer bertanggung jawab
+            memastikan klien mengizinkan datanya disimpan. Tombol WhatsApp membuka aplikasi WhatsApp; kami
+            tidak mengirim pesan sendiri.
+          </p>
+          <p>
             <strong>Pilihan klien:</strong> foto mana yang ditandai, kapan terakhir diubah, dan kapan
             dikirim. Klien tidak membuat akun dan tidak memberi nama atau email. Satu-satunya kunci
             akses klien adalah tautan rahasia yang dikirim fotografer.

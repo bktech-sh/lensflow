@@ -4,6 +4,7 @@ export interface GalleryRow {
   id: string
   studioId: string
   title: string
+  clientId: string | null
   maxSelect: number | null
   status: ProcessingStatus
   error: string | null
@@ -41,6 +42,8 @@ export interface GalleryFull {
   gallery: GalleryRow
   photos: PhotoRow[]
   selectedPositions: number[]
+  /** Hanya diisi untuk studio pemilik; rute klien tidak boleh menampilkannya. */
+  client?: ClientRow | null
 }
 
 /** Galeri yang dibuka lewat link klien. Tidak dibatasi studio: token-nyalah yang menjadi kuncinya. */
@@ -53,6 +56,16 @@ export interface NewGallery {
   maxSelect: number | null
   clientToken: string
   sourceFolderId?: string
+  clientId?: string | null
+}
+
+export interface ClientData {
+  name: string
+  location: string
+  whatsapp: string
+}
+export interface ClientRow extends ClientData {
+  id: string
 }
 
 export interface PhotoPatch {
@@ -102,6 +115,15 @@ export interface GalleryStore {
   updateGallery(galleryId: string, patch: { status?: ProcessingStatus; error?: string | null; accessClosedAt?: Date | null }): Promise<void>
   /** Menghapus galeri beserta foto dan pilihannya (cascade). Hanya bila milik studio ini. Mengembalikan false bila tidak ada. */
   deleteGallery(studioId: string, galleryId: string): Promise<boolean>
+  listClients(studioId: string): Promise<Array<ClientRow & { galleries: number }>>
+  getClient(studioId: string, id: string): Promise<ClientRow | null>
+  insertClient(studioId: string, data: ClientData): Promise<ClientRow>
+  /** False bila klien tidak ada di studio ini. */
+  updateClient(studioId: string, id: string, data: ClientData): Promise<boolean>
+  /** Galerinya tetap ada, hanya tautannya yang lepas. */
+  deleteClient(studioId: string, id: string): Promise<boolean>
+  /** Pemanggil wajib sudah memastikan galeri dan klien milik studio yang sama. */
+  setGalleryClient(galleryId: string, clientId: string | null): Promise<void>
   /** Saat server start: apa pun yang masih "processing" tidak punya pekerja lagi, jadi ditandai gagal. */
   failInterrupted(): Promise<{ galleries: number; photos: number }>
 }

@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { ClientSelect } from '@/features/clients/client-select'
 import { denialFor, UsageNote, useUsage } from './usage'
 
 /** Foto terpilih: lewat Picker (daftar ID + token Google) atau lewat link folder (server yang membaca). */
@@ -32,6 +33,7 @@ export function NewGalleryPage() {
   const [busy, setBusy] = useState<'loading' | 'picking' | null>(cfg ? 'loading' : null)
   const [pickError, setPickError] = useState<string | null>(null)
   const [link, setLink] = useState('')
+  const [clientId, setClientId] = useState<string | null>(null)
   const usage = useUsage().data
   const linkEnabled = usage?.folderLinkEnabled === true
   const ready = useRef(false)
@@ -122,8 +124,8 @@ export function NewGalleryPage() {
         method: 'POST',
         body:
           picked!.kind === 'link'
-            ? { ...details.data!, folderLink: picked!.link }
-            : { ...details.data!, driveFileIds: picked!.ids, driveAccessToken: picked!.token },
+            ? { ...details.data!, clientId, folderLink: picked!.link }
+            : { ...details.data!, clientId, driveFileIds: picked!.ids, driveAccessToken: picked!.token },
         schema: galleryCreated,
       }),
     onSuccess: async (g) => {
@@ -224,6 +226,8 @@ export function NewGalleryPage() {
                   {picked?.count === 0 && !note && <p className='text-sm text-muted-foreground'>Tidak ada foto yang bisa dipakai di pilihan ini.</p>}
                 </div>
               )}
+
+              <ClientSelect value={clientId} onChange={setClientId} />
 
               <div className='grid gap-2'>
                 <Label htmlFor='title'>Judul galeri</Label>

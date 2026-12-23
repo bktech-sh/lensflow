@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { Images, Settings } from 'lucide-react'
+import { Images, Settings, Users } from 'lucide-react'
 import { useLayout } from '@/context/layout-provider'
 import { Logo } from '@/assets/logo'
 import {
@@ -20,6 +20,7 @@ import { NavUser } from './nav-user'
 /** Menu dashboard. Tambah item di sini saat halaman baru ada. */
 const nav = [
   { title: 'Galeri', to: '/', icon: Images },
+  { title: 'Klien', to: '/clients', icon: Users },
   { title: 'Pengaturan', to: '/settings', icon: Settings },
 ] as const
 

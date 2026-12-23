@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { ArrowLeft, Check, Copy, ExternalLink, Loader2, MessageCircle, RotateCw, Trash2 } from 'lucide-react'
+import { ArrowLeft, Check, Copy, ExternalLink, Loader2, RotateCw, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { galleryDetail, type GalleryDetail } from '@memora/shared'
 import { api, ApiError } from '@/lib/api'
@@ -21,6 +21,8 @@ import { Switch } from '@/components/ui/switch'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Cover, panel } from './dashboard'
 import { PhotoPreview } from './photo-preview'
+import { WhatsappIcon } from '@/assets/whatsapp-icon'
+import { ClientSelect } from '@/features/clients/client-select'
 import { clientUrl, selectedFileNames, selectionSummary, whatsappUrl } from './share'
 
 const STATUS = {
@@ -151,6 +153,15 @@ function Detail({ g }: { g: GalleryDetail }) {
     onError: (e) => toast.error(messageOf(e)),
   })
 
+  const assign = useMutation({
+    mutationFn: (clientId: string | null) => api(`/api/galleries/${encodeURIComponent(g.id)}/client`, { method: 'PATCH', body: { clientId } }),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ['gallery', g.id] })
+      await qc.invalidateQueries({ queryKey: ['clients'] })
+    },
+    onError: (e) => toast.error(messageOf(e)),
+  })
+
   const navigate = useNavigate()
   const [confirmDelete, setConfirmDelete] = useState(false)
   const remove = useMutation({
@@ -226,6 +237,7 @@ function Detail({ g }: { g: GalleryDetail }) {
             <h3 className='font-serif text-xl font-semibold'>Link untuk klien</h3>
             <p className='text-sm text-muted-foreground'>Kirim setelah pembayaran beres. Siapa pun yang memegang link ini bisa melihat dan memilih foto.</p>
           </div>
+          <ClientSelect value={g.client?.id ?? null} onChange={(v) => assign.mutate(v)} disabled={assign.isPending} />
           <div className='flex items-center justify-between gap-4 rounded-md border p-3'>
             <div>
               <label htmlFor='access' className='text-sm font-medium'>
@@ -243,8 +255,8 @@ function Detail({ g }: { g: GalleryDetail }) {
           <div className='flex flex-wrap gap-2'>
             <CopyButton text={link} label='Salin link' done='Link disalin' />
             <Button asChild variant='outline' size='sm'>
-              <a href={whatsappUrl(g.title, link)} target='_blank' rel='noopener noreferrer'>
-                <MessageCircle /> Kirim lewat WhatsApp
+              <a href={whatsappUrl(g.title, link, g.client?.whatsapp)} target='_blank' rel='noopener noreferrer'>
+                <WhatsappIcon className='text-[#128C7E] dark:text-[#25D366]' /> {g.client ? `Kirim ke ${g.client.name}` : 'Kirim'}
               </a>
             </Button>
           </div>

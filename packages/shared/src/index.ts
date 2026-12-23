@@ -113,6 +113,8 @@ export const galleryDetail = z.object({
   ),
   /** Posisi foto yang dikirim klien pada saat terakhir menekan Kirim. */
   submittedPositions: z.array(z.number()),
+  /** Klien galeri ini. Default: API lama belum mengirimnya. */
+  client: z.object({ id: z.string(), name: z.string(), whatsapp: z.string() }).nullable().default(null),
 });
 export type GalleryDetail = z.infer<typeof galleryDetail>;
 
@@ -129,6 +131,8 @@ export const galleryListItem = z.object({
   selectedCount: z.number().int().nonnegative(),
   submittedAt: z.string().nullable(),
   changedSinceSubmit: z.boolean(),
+  /** Posisi foto siap pertama, untuk sampul di dashboard. Null bila belum ada. Default: API lama belum mengirimnya. */
+  cover: z.number().int().nonnegative().nullable().default(null),
 });
 export type GalleryListItem = z.infer<typeof galleryListItem>;
 
@@ -144,3 +148,34 @@ export const setNotificationSettingsInput = z.object({
   email: z.string().trim().toLowerCase().pipe(z.email().max(254)).nullable(),
 });
 export type SetNotificationSettingsInput = z.infer<typeof setNotificationSettingsInput>;
+
+/** Nomor WhatsApp ke bentuk wa.me: hanya angka, diawali kode negara. "0812 3456-789" menjadi "628123456789". Null bila tidak masuk akal. */
+export function normalizeWhatsapp(input: string): string | null {
+  if (!/^\+?[\d\s().-]+$/.test(input.trim())) return null;
+  let n = input.replace(/\D/g, '');
+  if (n.startsWith('0')) n = `62${n.slice(1)}`;
+  else if (n.startsWith('8')) n = `62${n}`;
+  return n.length >= 10 && n.length <= 15 ? n : null;
+}
+
+export const clientInput = z.object({
+  name: z.string().trim().min(1).max(120),
+  location: z.string().trim().max(200).default(''),
+  whatsapp: z.string().max(32).transform((v, ctx) => {
+    const n = normalizeWhatsapp(v);
+    if (!n) ctx.addIssue({ code: 'custom', message: 'nomor WhatsApp tidak valid' });
+    return n ?? '';
+  }),
+});
+export type ClientInput = z.input<typeof clientInput>;
+
+export const studioClient = z.object({
+  id: z.string(),
+  name: z.string(),
+  location: z.string(),
+  whatsapp: z.string(),
+  galleries: z.number().int().nonnegative(),
+});
+export type StudioClient = z.infer<typeof studioClient>;
+
+export const setGalleryClientInput = z.object({ clientId: z.uuid().nullable() });
