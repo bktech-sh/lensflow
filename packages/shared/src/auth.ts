@@ -48,6 +48,22 @@ export type ChangePasswordInput = z.infer<typeof changePasswordInput>;
 export const googleSignupInput = googleLoginInput.extend({ acceptTerms: z.literal(true) });
 export type GoogleSignupInput = z.infer<typeof googleSignupInput>;
 
+export const emailStartInput = z.object({ email: z.string().trim().toLowerCase().pipe(z.email()) });
+export type EmailStartInput = z.infer<typeof emailStartInput>;
+
+/** Token dari link email. `name` dan `acceptTerms` hanya wajib untuk akun baru. */
+export const emailCompleteInput = z.object({
+  token: z.string().min(20).max(2048),
+  password: z.string().min(PASSWORD_MIN).max(PASSWORD_MAX),
+  name: z.string().trim().min(1).max(100).optional(),
+  acceptTerms: z.literal(true).optional(),
+});
+export type EmailCompleteInput = z.infer<typeof emailCompleteInput>;
+
 /** Pilihan publik yang boleh diketahui web sebelum login. */
-export const authOptions = z.object({ openSignup: z.boolean() });
+export const authOptions = z.object({
+  openSignup: z.boolean(),
+  /** True bila server bisa mengirim email, jadi daftar lewat email dan atur ulang sandi tersedia. */
+  emailAuth: z.boolean().default(false),
+});
 export type AuthOptions = z.infer<typeof authOptions>;

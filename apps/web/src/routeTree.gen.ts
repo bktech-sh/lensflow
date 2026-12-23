@@ -12,7 +12,9 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as TermsRouteImport } from './routes/terms'
+import { Route as authForgotPasswordRouteImport } from './routes/(auth)/forgot-password'
 import { Route as authRegisterRouteImport } from './routes/(auth)/register'
+import { Route as authSetPasswordRouteImport } from './routes/(auth)/set-password'
 import { Route as authSignInRouteImport } from './routes/(auth)/sign-in'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
 import { Route as AuthenticatedClientsRouteImport } from './routes/_authenticated/clients'
@@ -35,9 +37,19 @@ const TermsRoute = TermsRouteImport.update({
   path: '/terms',
   getParentRoute: () => rootRouteImport,
 } as any)
+const authForgotPasswordRoute = authForgotPasswordRouteImport.update({
+  id: '/(auth)/forgot-password',
+  path: '/forgot-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const authRegisterRoute = authRegisterRouteImport.update({
   id: '/(auth)/register',
   path: '/register',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const authSetPasswordRoute = authSetPasswordRouteImport.update({
+  id: '/(auth)/set-password',
+  path: '/set-password',
   getParentRoute: () => rootRouteImport,
 } as any)
 const authSignInRoute = authSignInRouteImport.update({
@@ -82,7 +94,9 @@ export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedIndexRoute
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
+  '/forgot-password': typeof authForgotPasswordRoute
   '/register': typeof authRegisterRoute
+  '/set-password': typeof authSetPasswordRoute
   '/sign-in': typeof authSignInRoute
   '/clients': typeof AuthenticatedClientsRoute
   '/settings': typeof AuthenticatedSettingsRoute
@@ -93,7 +107,9 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
+  '/forgot-password': typeof authForgotPasswordRoute
   '/register': typeof authRegisterRoute
+  '/set-password': typeof authSetPasswordRoute
   '/sign-in': typeof authSignInRoute
   '/clients': typeof AuthenticatedClientsRoute
   '/settings': typeof AuthenticatedSettingsRoute
@@ -107,7 +123,9 @@ export interface FileRoutesById {
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
+  '/(auth)/forgot-password': typeof authForgotPasswordRoute
   '/(auth)/register': typeof authRegisterRoute
+  '/(auth)/set-password': typeof authSetPasswordRoute
   '/(auth)/sign-in': typeof authSignInRoute
   '/_authenticated/clients': typeof AuthenticatedClientsRoute
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
@@ -122,7 +140,9 @@ export interface FileRouteTypes {
     | '/'
     | '/privacy'
     | '/terms'
+    | '/forgot-password'
     | '/register'
+    | '/set-password'
     | '/sign-in'
     | '/clients'
     | '/settings'
@@ -133,7 +153,9 @@ export interface FileRouteTypes {
   to:
     | '/privacy'
     | '/terms'
+    | '/forgot-password'
     | '/register'
+    | '/set-password'
     | '/sign-in'
     | '/clients'
     | '/settings'
@@ -146,7 +168,9 @@ export interface FileRouteTypes {
     | '/_authenticated'
     | '/privacy'
     | '/terms'
+    | '/(auth)/forgot-password'
     | '/(auth)/register'
+    | '/(auth)/set-password'
     | '/(auth)/sign-in'
     | '/_authenticated/clients'
     | '/_authenticated/settings'
@@ -160,7 +184,9 @@ export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   PrivacyRoute: typeof PrivacyRoute
   TermsRoute: typeof TermsRoute
+  authForgotPasswordRoute: typeof authForgotPasswordRoute
   authRegisterRoute: typeof authRegisterRoute
+  authSetPasswordRoute: typeof authSetPasswordRoute
   authSignInRoute: typeof authSignInRoute
   STokenRoute: typeof STokenRoute
 }
@@ -188,11 +214,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TermsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/(auth)/forgot-password': {
+      id: '/(auth)/forgot-password'
+      path: '/forgot-password'
+      fullPath: '/forgot-password'
+      preLoaderRoute: typeof authForgotPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/(auth)/register': {
       id: '/(auth)/register'
       path: '/register'
       fullPath: '/register'
       preLoaderRoute: typeof authRegisterRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/(auth)/set-password': {
+      id: '/(auth)/set-password'
+      path: '/set-password'
+      fullPath: '/set-password'
+      preLoaderRoute: typeof authSetPasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/(auth)/sign-in': {
@@ -270,7 +310,9 @@ const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   PrivacyRoute: PrivacyRoute,
   TermsRoute: TermsRoute,
+  authForgotPasswordRoute: authForgotPasswordRoute,
   authRegisterRoute: authRegisterRoute,
+  authSetPasswordRoute: authSetPasswordRoute,
   authSignInRoute: authSignInRoute,
   STokenRoute: STokenRoute,
 }

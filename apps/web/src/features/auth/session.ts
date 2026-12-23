@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { authSession, authUser, type GoogleLoginInput, type GoogleSignupInput, type UpdateProfileInput } from '@memora/shared'
+import { authSession, authUser, type EmailCompleteInput, type GoogleLoginInput, type GoogleSignupInput, type LoginInput, type UpdateProfileInput } from '@memora/shared'
 import { api } from '@/lib/api'
 import { cancelRefresh, refreshSession } from '@/lib/refresh'
 import { useAuthStore } from '@/stores/auth-store'
@@ -12,6 +12,10 @@ async function start(path: string, body?: unknown) {
 
 export const signupWithGoogle = (input: GoogleSignupInput) => start('/api/auth/google/signup', input)
 export const loginWithGoogle = (input: GoogleLoginInput) => start('/api/auth/google', input)
+
+export const loginWithPassword = (input: LoginInput) => start('/api/auth/login', input)
+export const completeEmailLink = (input: EmailCompleteInput) => start('/api/auth/email/complete', input)
+export const requestEmailLink = (email: string) => api('/api/auth/email/start', { method: 'POST', body: { email }, auth: false })
 
 export async function updateProfile(input: UpdateProfileInput) {
   const { user } = await api('/api/auth/me', { method: 'PATCH', body: input, schema: z.object({ user: authUser }) })

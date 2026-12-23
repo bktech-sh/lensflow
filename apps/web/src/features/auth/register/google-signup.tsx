@@ -17,9 +17,8 @@ export function explainGoogleSignup(e: unknown): string {
   return 'Gagal mendaftar dengan Google. Coba lagi.'
 }
 
-/** Daftar terbuka: persetujuan ketentuan harus dicentang dulu, baru tombol Google muncul. */
-export function GoogleSignup() {
-  const [agree, setAgree] = useState(false)
+/** Daftar terbuka: persetujuan ketentuan harus dicentang dulu, baru tombol Google muncul. Centang juga berlaku untuk daftar lewat email. */
+export function GoogleSignup({ agree, onAgree }: { agree: boolean; onAgree: (v: boolean) => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const navigate = useNavigate()
@@ -39,7 +38,7 @@ export function GoogleSignup() {
   return (
     <div className='grid gap-3'>
       <label className='flex cursor-pointer items-start gap-2 text-sm'>
-        <input type='checkbox' className='mt-0.5 size-4 accent-primary' checked={agree} onChange={(e) => setAgree(e.target.checked)} />
+        <input type='checkbox' className='mt-0.5 size-4 accent-primary' checked={agree} onChange={(e) => onAgree(e.target.checked)} />
         <span>
           Saya setuju dengan{' '}
           <a href='/terms' target='_blank' rel='noreferrer' className='font-medium underline underline-offset-4'>

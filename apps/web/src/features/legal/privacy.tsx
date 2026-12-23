@@ -137,7 +137,7 @@ export function PrivacyPage() {
               'Vercel: hosting halaman web;',
               'Tencent Cloud: server API;',
               'Google: login Google dan akses Google Drive atas izin Anda;',
-              'Resend: pengiriman email pemberitahuan, hanya bila fitur itu dinyalakan.',
+              'Resend: pengiriman email (pendaftaran, atur ulang kata sandi, dan pemberitahuan), hanya bila fitur email dinyalakan.',
             ]}
           />
           <p>

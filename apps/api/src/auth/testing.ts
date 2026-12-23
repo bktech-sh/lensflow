@@ -41,6 +41,7 @@ export function makeTestApp(opts: { users?: UserRecord[]; openSignup?: boolean; 
       store: mem.store,
       google,
       openSignup: opts.openSignup,
+      emailSender: sender,
       jwtKey: secretKey(opts.jwtSecret ?? 'rahasia-uji-yang-panjang-sekali-0123456789'),
       cookieSecure: false,
       webOrigins: ['http://localhost:5391'],

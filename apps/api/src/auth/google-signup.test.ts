@@ -57,9 +57,9 @@ const existing = (over: Partial<UserRecord> = {}): UserRecord => ({
 describe('GET /api/auth/options', () => {
   it('melaporkan apakah daftar terbuka dibuka, bawaan tertutup, tanpa login', async () => {
     const closed = makeTestApp()
-    expect(await (await closed.app.request('/api/auth/options')).json()).toEqual({ openSignup: false })
+    expect(await (await closed.app.request('/api/auth/options')).json()).toMatchObject({ openSignup: false })
     const open = makeTestApp({ openSignup: true })
-    expect(await (await open.app.request('/api/auth/options')).json()).toEqual({ openSignup: true })
+    expect(await (await open.app.request('/api/auth/options')).json()).toMatchObject({ openSignup: true })
   })
 })
 

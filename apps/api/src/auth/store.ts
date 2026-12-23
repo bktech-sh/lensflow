@@ -31,6 +31,14 @@ export interface RegisterWithGoogle {
   newSlug: () => string
   now: Date
 }
+export interface RegisterWithPassword {
+  email: string
+  passwordHash: string
+  name: string
+  studioName: string
+  newSlug: () => string
+  now: Date
+}
 export type RegisterGoogleResult = { ok: true; user: UserRecord } | { ok: false; reason: 'taken' }
 
 /** Akses data auth. Dipisah dari rute supaya logika bisa diuji tanpa database. */
@@ -54,4 +62,6 @@ export interface AuthStore {
    * mencatat waktu persetujuan ketentuan. Bila email atau identitas Google sudah ada, semuanya dibatalkan ('taken').
    */
   registerWithGoogle(input: RegisterWithGoogle): Promise<RegisterGoogleResult>
+  /** Sama, untuk akun berkata sandi. Dipanggil hanya setelah kepemilikan email dibuktikan lewat link. */
+  registerWithPassword(input: RegisterWithPassword): Promise<RegisterGoogleResult>
 }

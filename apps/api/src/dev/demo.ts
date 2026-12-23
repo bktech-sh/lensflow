@@ -134,9 +134,10 @@ mem.pick(g1.id, [2, 5, 11], true)
 
 const limiter = createRateLimiter()
 const notifMem = createMemoryNotificationStore()
+const emailSender = { send: async (e: { to: string; subject: string; text: string }) => void console.log(`[email demo] ke=${e.to} | ${e.subject}\n${e.text.split('\n').map((l) => '    ' + l).join('\n')}`) }
 const notifier = createNotifier({
   store: notifMem.store,
-  sender: { send: async (e) => void console.log(`[email demo] ke=${e.to} | ${e.subject}\n${e.text.split('\n').map((l) => '    ' + l).join('\n')}`) },
+  sender: emailSender,
   galleries: mem.store,
   appUrl: WEB[0]!,
   mergeDelayMs: 3000, // dipercepat agar terlihat di demo
@@ -151,7 +152,7 @@ const app = createApp({
   client: { store: mem.store, storage, limiter, clientIp, onSelectionSubmitted: notifier.selectionSubmitted },
   notifications: { store: notifMem.store, emailAvailable: true },
   auth: {
-    store: authMem.store, google: null, openSignup: process.env.OPEN_SIGNUP === 'true', jwtKey: secretKey('rahasia-demo-hanya-untuk-lokal-0123456789abcdef'),
+    store: authMem.store, google: null, emailSender, openSignup: process.env.OPEN_SIGNUP === 'true', jwtKey: secretKey('rahasia-demo-hanya-untuk-lokal-0123456789abcdef'),
     cookieSecure: false, webOrigins: WEB, limiter, clientIp,
   },
 })

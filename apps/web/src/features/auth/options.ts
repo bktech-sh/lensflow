@@ -10,5 +10,5 @@ export function useAuthOptions() {
     staleTime: 60_000,
     retry: 1,
   })
-  return { openSignup: q.data?.openSignup === true, loading: q.isPending }
+  return { openSignup: q.data?.openSignup === true, emailAuth: q.data?.emailAuth === true, loading: q.isPending }
 }

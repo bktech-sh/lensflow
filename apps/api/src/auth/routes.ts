@@ -2,7 +2,9 @@ import { randomUUID } from 'node:crypto'
 import { Hono, type Context, type MiddlewareHandler } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
-import { changePasswordInput, googleLoginInput, googleSignupInput, loginInput, updateProfileInput, type AuthOptions, type AuthSession } from '@memora/shared'
+import { changePasswordInput, emailCompleteInput, emailStartInput, googleLoginInput, googleSignupInput, loginInput, updateProfileInput, type AuthOptions, type AuthSession } from '@memora/shared'
+import type { EmailSender } from '../notifications/email.js'
+import { accountMark, emailLinkMessage, signEmailLink, verifyEmailLink } from './email-link.js'
 import { dummyHash, hashPassword, verifyPassword } from './password.js'
 import { defaultStudioName, newStudioSlug } from './slug.js'
 import type { RateLimiter } from './rate-limit.js'
@@ -28,6 +30,8 @@ export interface AuthDeps {
   google: GoogleVerifier | null
   /** Daftar terbuka lewat Google (env OPEN_SIGNUP). Bawaan mati. */
   openSignup?: boolean
+  /** Null atau kosong bila server tidak bisa mengirim email: daftar lewat email dan atur ulang sandi mati. */
+  emailSender?: EmailSender | null
   jwtKey: Uint8Array
   cookieSecure: boolean
   webOrigins: string[]
@@ -49,6 +53,7 @@ const bad = (c: Context) => c.json({ error: 'permintaan tidak valid' }, 400)
 export function createAuthRoutes(deps: AuthDeps) {
   const { store, google, jwtKey, cookieSecure, webOrigins, limiter, clientIp } = deps
   const openSignup = deps.openSignup === true
+  const emailSender = deps.emailSender ?? null
   const now = deps.now ?? (() => new Date())
   const app = new Hono<AuthEnv>()
 
@@ -144,7 +149,7 @@ export function createAuthRoutes(deps: AuthDeps) {
   }
 
   // Pilihan publik untuk web: apakah daftar terbuka sedang dibuka.
-  app.get('/options', (c) => c.json({ openSignup } satisfies AuthOptions))
+  app.get('/options', (c) => c.json({ openSignup, emailAuth: emailSender !== null } satisfies AuthOptions))
 
   app.post('/google', async (c) => {
     if (!google) return c.json({ error: 'login Google tidak aktif' }, 503)
@@ -195,6 +200,61 @@ export function createAuthRoutes(deps: AuthDeps) {
     const again = await existingGoogleUser(identity)
     if (again && again !== 'conflict') return startSession(c, again)
     return conflict()
+  })
+
+  // Kirim link ke email. Jawabannya selalu sama, ada atau tidaknya akun, dan pengiriman tidak ditunggu,
+  // supaya isi maupun lama jawaban tidak bisa dipakai menebak siapa yang terdaftar.
+  app.post('/email/start', async (c) => {
+    if (!emailSender) return c.json({ error: 'pengiriman email belum aktif' }, 503)
+    const parsed = emailStartInput.safeParse(await c.req.json().catch(() => null))
+    if (!parsed.success) return bad(c)
+    const { email } = parsed.data
+    // Batas global menjaga kuota email bila ada yang berganti-ganti IP dan alamat.
+    if (!limiter.take(`email:ip:${clientIp(c)}`, 5, WINDOW_MS) || !limiter.take(`email:to:${email}`, 3, WINDOW_MS) || !limiter.take('email:all', 100, WINDOW_MS)) {
+      return c.json({ error: 'terlalu banyak percobaan' }, 429)
+    }
+    const user = await store.userByEmail(email)
+    if (user || openSignup) {
+      const token = await signEmailLink(jwtKey, email, user, now())
+      void emailSender
+        .send(emailLinkMessage(webOrigins[0] ?? '', email, user ? 'reset' : 'new', token))
+        .catch((e: unknown) => console.error('[auth/email] gagal kirim:', e instanceof Error ? e.message : 'galat'))
+    }
+    return c.body(null, 204)
+  })
+
+  app.post('/email/complete', async (c) => {
+    const parsed = emailCompleteInput.safeParse(await c.req.json().catch(() => null))
+    if (!parsed.success) return bad(c)
+    if (!limiter.take(`email-done:ip:${clientIp(c)}`, 10, WINDOW_MS)) return c.json({ error: 'terlalu banyak percobaan' }, 429)
+    const { token, password, name, acceptTerms } = parsed.data
+
+    const expired = () => c.json({ error: 'link sudah tidak berlaku', code: 'link_expired' }, 410)
+    const link = await verifyEmailLink(jwtKey, token, now())
+    if (!link) return expired()
+    const user = await store.userByEmail(link.email)
+    if (accountMark(user) !== link.mark) return expired()
+
+    if (user) {
+      const passwordHash = await hashPassword(password)
+      // Sekaligus mencabut semua sesi lama.
+      if (!(await store.changePassword(user.id, passwordHash, now()))) return expired()
+      limiter.reset(`login:email:${user.email}`)
+      return startSession(c, { ...user, passwordHash })
+    }
+
+    if (!openSignup) return c.json({ error: 'pendaftaran terbuka belum dibuka', code: 'signup_closed' }, 403)
+    if (!name || !acceptTerms) return bad(c)
+    const studioName = defaultStudioName(name, link.email)
+    const res = await store.registerWithPassword({
+      email: link.email,
+      passwordHash: await hashPassword(password),
+      name,
+      studioName,
+      newSlug: () => newStudioSlug(studioName),
+      now: now(),
+    })
+    return res.ok ? startSession(c, res.user, 201) : expired()
   })
 
   app.post('/refresh', sameOriginOnly, async (c) => {

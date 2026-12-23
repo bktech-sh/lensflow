@@ -56,6 +56,13 @@ export function createMemoryAuthStore(seed: UserRecord[] = []) {
       for (const r of refresh.values()) if (r.userId === userId && !r.revokedAt) r.revokedAt = now
       return true
     },
+    async registerWithPassword(i): Promise<RegisterGoogleResult> {
+      if ([...userList.values()].some((u) => u.email === i.email)) return { ok: false, reason: 'taken' }
+      const user: UserRecord = { id: randomUUID(), email: i.email, name: i.name, passwordHash: i.passwordHash, googleSub: null, studioId: randomUUID(), studioName: i.studioName }
+      userList.set(user.id, user)
+      termsAccepted.set(user.id, i.now)
+      return { ok: true, user }
+    },
     async registerWithGoogle(i): Promise<RegisterGoogleResult> {
       if ([...userList.values()].some((u) => u.email === i.email || u.googleSub === i.sub)) return { ok: false, reason: 'taken' }
       const user: UserRecord = { id: randomUUID(), email: i.email, name: i.name, passwordHash: null, googleSub: i.sub, studioId: randomUUID(), studioName: i.studioName }

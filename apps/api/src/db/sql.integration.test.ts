@@ -596,6 +596,17 @@ describe('Kuota studio (SQL asli)', () => {
   })
 })
 
+describe('daftar dengan kata sandi (SQL)', () => {
+  it('membuat studio dan akun sekali; email yang sama ditolak tanpa sisa studio', async () => {
+    const store = createDrizzleAuthStore(db)
+    const input = { email: 'sandi@sql.test', passwordHash: 'hash-uji', name: 'Sandi', studioName: 'Studio Sandi', newSlug: () => 'studio-sandi', now: new Date('2026-12-22T00:00:00Z') }
+    const first = await store.registerWithPassword(input)
+    expect(first.ok).toBe(true)
+    expect(await store.userByEmail(input.email)).toMatchObject({ passwordHash: 'hash-uji', googleSub: null, studioName: 'Studio Sandi' })
+    expect(await store.registerWithPassword({ ...input, newSlug: () => 'studio-sandi-2' })).toEqual({ ok: false, reason: 'taken' })
+  })
+})
+
 describe('Daftar terbuka lewat Google (SQL asli)', () => {
   const NOW = new Date('2026-12-22T00:00:00Z')
   const reg = (sub: string, email: string, name: string | null = 'Rani') => {

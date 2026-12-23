@@ -1,7 +1,7 @@
 import { and, eq, isNull, sql } from 'drizzle-orm'
 import type { Db } from '../db/client.js'
 import { refreshTokens, studios, users } from '../db/schema.js'
-import type { AuthStore, NewRefresh, RefreshRecord, RegisterGoogleResult, UserRecord } from './store.js'
+import type { AuthStore, NewRefresh, RefreshRecord, RegisterGoogleResult, RegisterWithGoogle, RegisterWithPassword, UserRecord } from './store.js'
 
 /** Pembatal transaksi: melempar ini membuat Drizzle membatalkan semua perubahan, lalu ditangkap di luar. */
 class Abort extends Error {
@@ -20,6 +20,9 @@ const userColumns = {
   studioName: studios.name,
 }
 
+type Account = Pick<RegisterWithGoogle | RegisterWithPassword, 'email' | 'name' | 'studioName' | 'newSlug' | 'now'>
+type Credential = { passwordHash: string | null; googleSub: string | null }
+
 export function createDrizzleAuthStore(db: Db): AuthStore {
   const oneUser = async (where: ReturnType<typeof eq>): Promise<UserRecord | null> => {
     const rows = await db.select(userColumns).from(users).innerJoin(studios, eq(studios.id, users.studioId)).where(where).limit(1)
@@ -32,6 +35,35 @@ export function createDrizzleAuthStore(db: Db): AuthStore {
     expiresAt: r.expiresAt,
     revokedAt: r.revokedAt,
   })
+
+  /** Studio dan pengguna baru dalam satu transaksi. */
+  async function register(i: Account, cred: Credential): Promise<RegisterGoogleResult> {
+  try {
+    return await db.transaction(async (tx) => {
+      let studioId: string | undefined
+      for (let attempt = 0; attempt < 4 && !studioId; attempt++) {
+        const rows = await tx
+          .insert(studios)
+          .values({ slug: i.newSlug(), name: i.studioName })
+          .onConflictDoNothing({ target: studios.slug })
+          .returning({ id: studios.id })
+        studioId = rows[0]?.id
+      }
+      if (!studioId) throw new Error('gagal membuat studio')
+      // Tanpa target: menangkap tabrakan di indeks unik email maupun google_sub, lalu membatalkan seluruh transaksi.
+      const created = await tx
+        .insert(users)
+        .values({ studioId, email: i.email, name: i.name, ...cred, termsAcceptedAt: i.now })
+        .onConflictDoNothing()
+        .returning({ id: users.id })
+      if (created.length !== 1) throw new Abort('email_taken')
+      return { ok: true as const, user: { id: created[0]!.id, email: i.email, name: i.name, ...cred, studioId, studioName: i.studioName } }
+    })
+  } catch (e) {
+    if (e instanceof Abort) return { ok: false, reason: 'taken' }
+    throw e
+  }
+  }
 
   return {
     userByEmail: (email) => oneUser(eq(users.email, email)),
@@ -98,33 +130,7 @@ export function createDrizzleAuthStore(db: Db): AuthStore {
       })
     },
 
-    async registerWithGoogle(i): Promise<RegisterGoogleResult> {
-      try {
-        return await db.transaction(async (tx) => {
-          let studioId: string | undefined
-          for (let attempt = 0; attempt < 4 && !studioId; attempt++) {
-            const rows = await tx
-              .insert(studios)
-              .values({ slug: i.newSlug(), name: i.studioName })
-              .onConflictDoNothing({ target: studios.slug })
-              .returning({ id: studios.id })
-            studioId = rows[0]?.id
-          }
-          if (!studioId) throw new Error('gagal membuat studio')
-          // Tanpa target: menangkap tabrakan di indeks unik email maupun google_sub, lalu membatalkan seluruh transaksi.
-          const created = await tx
-            .insert(users)
-            .values({ studioId, email: i.email, name: i.name, passwordHash: null, googleSub: i.sub, termsAcceptedAt: i.now })
-            .onConflictDoNothing()
-            .returning({ id: users.id })
-          if (created.length !== 1) throw new Abort('email_taken')
-          return { ok: true as const, user: { id: created[0]!.id, email: i.email, name: i.name, passwordHash: null, googleSub: i.sub, studioId, studioName: i.studioName } }
-        })
-      } catch (e) {
-        if (e instanceof Abort) return { ok: false, reason: 'taken' }
-        throw e
-      }
-    },
-
+    registerWithGoogle: (i) => register(i, { passwordHash: null, googleSub: i.sub }),
+    registerWithPassword: (i) => register(i, { passwordHash: i.passwordHash, googleSub: null }),
   }
 }
