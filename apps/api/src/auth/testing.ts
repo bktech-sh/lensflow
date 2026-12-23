@@ -13,7 +13,7 @@ import type { GoogleVerifier } from './google.js'
 import type { UserRecord } from './store.js'
 
 /** Perangkat uji: app lengkap dengan penyimpanan di memori dan jam yang bisa dimajukan. */
-export function makeTestApp(opts: { users?: UserRecord[]; openSignup?: boolean; google?: GoogleVerifier | null; googleFactory?: (clock: { t: Date }) => GoogleVerifier; jwtSecret?: string; pingDb?: () => Promise<boolean>; driveFetch?: FetchFn; driveApiKey?: string | null; emailSender?: EmailSender | null; onSelectionSubmitted?: (e: { studioId: string; galleryId: string }) => Promise<void> | void } = {}) {
+export function makeTestApp(opts: { users?: UserRecord[]; openSignup?: boolean; google?: GoogleVerifier | null; googleFactory?: (clock: { t: Date }) => GoogleVerifier; jwtSecret?: string; pingDb?: () => Promise<boolean>; driveFetch?: FetchFn; driveApiKey?: string | null; emailSender?: EmailSender | null; onSelectionSubmitted?: (e: { studioId: string; galleryId: string }) => Promise<void> | void; admin?: Parameters<typeof createApp>[0]['admin'] } = {}) {
   const mem = createMemoryAuthStore(opts.users ?? [])
   const clock = { t: new Date('2026-12-22T00:00:00Z') }
   const google = opts.googleFactory ? opts.googleFactory(clock) : (opts.google ?? null)
@@ -36,6 +36,7 @@ export function makeTestApp(opts: { users?: UserRecord[]; openSignup?: boolean; 
     client: { store: galleryMem.store, storage, limiter, clientIp: () => '203.0.113.7', now: () => clock.t, onSelectionSubmitted: opts.onSelectionSubmitted ?? notifier.selectionSubmitted },
     notifications: { store: notifMem.store, emailAvailable: sender !== null },
     pingDb: opts.pingDb ?? (async () => true),
+    ...(opts.admin ? { admin: opts.admin } : {}),
     webOrigins: ['http://localhost:5391'],
     auth: {
       store: mem.store,

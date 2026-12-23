@@ -17,6 +17,7 @@ import { Route as authRegisterRouteImport } from './routes/(auth)/register'
 import { Route as authSetPasswordRouteImport } from './routes/(auth)/set-password'
 import { Route as authSignInRouteImport } from './routes/(auth)/sign-in'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
+import { Route as AuthenticatedAdminRouteImport } from './routes/_authenticated/admin'
 import { Route as AuthenticatedClientsRouteImport } from './routes/_authenticated/clients'
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
 import { Route as STokenRouteImport } from './routes/s.$token'
@@ -62,6 +63,11 @@ const AuthenticatedIndexRoute = AuthenticatedIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedAdminRoute = AuthenticatedAdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedClientsRoute = AuthenticatedClientsRouteImport.update({
   id: '/clients',
   path: '/clients',
@@ -98,6 +104,7 @@ export interface FileRoutesByFullPath {
   '/register': typeof authRegisterRoute
   '/set-password': typeof authSetPasswordRoute
   '/sign-in': typeof authSignInRoute
+  '/admin': typeof AuthenticatedAdminRoute
   '/clients': typeof AuthenticatedClientsRoute
   '/settings': typeof AuthenticatedSettingsRoute
   '/s/$token': typeof STokenRoute
@@ -111,6 +118,7 @@ export interface FileRoutesByTo {
   '/register': typeof authRegisterRoute
   '/set-password': typeof authSetPasswordRoute
   '/sign-in': typeof authSignInRoute
+  '/admin': typeof AuthenticatedAdminRoute
   '/clients': typeof AuthenticatedClientsRoute
   '/settings': typeof AuthenticatedSettingsRoute
   '/s/$token': typeof STokenRoute
@@ -127,6 +135,7 @@ export interface FileRoutesById {
   '/(auth)/register': typeof authRegisterRoute
   '/(auth)/set-password': typeof authSetPasswordRoute
   '/(auth)/sign-in': typeof authSignInRoute
+  '/_authenticated/admin': typeof AuthenticatedAdminRoute
   '/_authenticated/clients': typeof AuthenticatedClientsRoute
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
   '/s/$token': typeof STokenRoute
@@ -144,6 +153,7 @@ export interface FileRouteTypes {
     | '/register'
     | '/set-password'
     | '/sign-in'
+    | '/admin'
     | '/clients'
     | '/settings'
     | '/s/$token'
@@ -157,6 +167,7 @@ export interface FileRouteTypes {
     | '/register'
     | '/set-password'
     | '/sign-in'
+    | '/admin'
     | '/clients'
     | '/settings'
     | '/s/$token'
@@ -172,6 +183,7 @@ export interface FileRouteTypes {
     | '/(auth)/register'
     | '/(auth)/set-password'
     | '/(auth)/sign-in'
+    | '/_authenticated/admin'
     | '/_authenticated/clients'
     | '/_authenticated/settings'
     | '/s/$token'
@@ -249,6 +261,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/admin': {
+      id: '/_authenticated/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AuthenticatedAdminRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/clients': {
       id: '/_authenticated/clients'
       path: '/clients'
@@ -288,6 +307,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AuthenticatedRouteRouteChildren {
+  AuthenticatedAdminRoute: typeof AuthenticatedAdminRoute
   AuthenticatedClientsRoute: typeof AuthenticatedClientsRoute
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
@@ -296,6 +316,7 @@ interface AuthenticatedRouteRouteChildren {
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
+  AuthenticatedAdminRoute: AuthenticatedAdminRoute,
   AuthenticatedClientsRoute: AuthenticatedClientsRoute,
   AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,

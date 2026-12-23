@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { secureHeaders } from 'hono/secure-headers';
 import { requestId } from 'hono/request-id';
+import { createAdminRoutes, type AdminRouteDeps } from './admin/routes.js';
 import { createAuthRoutes, requireAuth, type AuthDeps } from './auth/routes.js';
 import { createClientBookRoutes } from './clients/routes.js';
 import { createGalleryRoutes, type GalleryDeps } from './galleries/routes.js';
@@ -17,9 +18,10 @@ export interface AppDeps {
   galleries: Omit<GalleryDeps, 'authenticate'>;
   client: Omit<ClientDeps, 'webOrigin'>;
   notifications: Omit<NotificationRouteDeps, 'authenticate'>;
+  admin?: Omit<AdminRouteDeps, 'authenticate' | 'clientIp' | 'now'>;
 }
 
-export function createApp({ pingDb, webOrigins, auth, galleries, client, notifications }: AppDeps) {
+export function createApp({ pingDb, webOrigins, auth, galleries, client, notifications, admin }: AppDeps) {
   const app = new Hono();
 
   app.use('*', requestId());
@@ -49,6 +51,14 @@ export function createApp({ pingDb, webOrigins, auth, galleries, client, notific
     '/api/settings/notifications',
     createNotificationRoutes({ ...notifications, authenticate: requireAuth({ store: auth.store, jwtKey: auth.jwtKey, ...(auth.now ? { now: auth.now } : {}) }) })
   );
+
+  // Tanpa daftar admin, rutenya tidak dipasang sama sekali.
+  if (admin && admin.emails.length > 0) {
+    app.route(
+      '/api/admin',
+      createAdminRoutes({ ...admin, clientIp: auth.clientIp, ...(auth.now ? { now: auth.now } : {}), authenticate: requireAuth({ store: auth.store, jwtKey: auth.jwtKey, ...(auth.now ? { now: auth.now } : {}) }) })
+    );
+  }
 
   app.get('/health', (c) => c.json({ ok: true }));
   app.get('/health/db', async (c) => {

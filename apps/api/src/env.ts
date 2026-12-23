@@ -41,6 +41,13 @@ const schema = z
     RESEND_API_KEY: z.string().optional(),
     EMAIL_FROM: z.string().optional(),
     /** Pengirim antrean notifikasi. Matikan (false) di laptop yang memakai database produksi, supaya tidak mengambil antreannya. */
+    /** Email yang boleh membuka dashboard admin (dipisah koma). Kosong = dashboard tidak ada sama sekali. */
+    ADMIN_EMAILS: z
+      .string()
+      .default('')
+      .transform((s) => s.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean)),
+    /** Kuota storage paket yang dipakai, dalam GB, untuk menghitung sisa di dashboard admin. */
+    STORAGE_QUOTA_GB: z.coerce.number().positive().optional(),
     NOTIFIER: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
   })
   .superRefine((v, ctx) => {

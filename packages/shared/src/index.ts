@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { planId } from './plans';
 
 /** Status pemrosesan galeri dan foto. */
 export const processingStatus = z.enum(['processing', 'ready', 'failed']);
@@ -197,3 +198,32 @@ export const studioClient = z.object({
 export type StudioClient = z.infer<typeof studioClient>;
 
 export const setGalleryClientInput = z.object({ clientId: z.uuid().nullable() });
+
+/** Ringkasan bisnis untuk admin Memora. Tidak memuat data klien maupun foto. */
+export const adminOverview = z.object({
+  generatedAt: z.string(),
+  studios: z.object({ total: z.number(), today: z.number(), last7: z.number(), last30: z.number(), active30: z.number() }),
+  /** Studio baru per 7 hari, dari yang terlama; `start` = awal rentang. */
+  weekly: z.array(z.object({ start: z.string(), count: z.number() })),
+  funnel: z.object({ registered: z.number(), createdGallery: z.number(), gotSelection: z.number() }),
+  galleries: z.object({ total: z.number(), failed: z.number(), submitted: z.number() }),
+  photos: z.number(),
+  /** `bytes` null bila ukuran storage tidak bisa dibaca; `quotaBytes` null bila kuota belum diisi. */
+  storage: z.object({ bytes: z.number().nullable(), quotaBytes: z.number().nullable() }),
+  plans: z.object({ free: z.number(), pro: z.number(), unlimited: z.number() }),
+  list: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      email: z.string().nullable(),
+      plan: planId,
+      galleries: z.number(),
+      photos: z.number(),
+      bytes: z.number().nullable(),
+      createdAt: z.string(),
+      /** Paket Gratis yang hampir mentok: calon naik paket. */
+      nearLimit: z.boolean(),
+    })
+  ),
+});
+export type AdminOverview = z.infer<typeof adminOverview>;

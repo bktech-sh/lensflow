@@ -2,6 +2,7 @@ import { serve } from '@hono/node-server'
 import { getConnInfo } from '@hono/node-server/conninfo'
 import { sql } from 'drizzle-orm'
 import type { Context } from 'hono'
+import { createDrizzleAdminSource } from './admin/store.js'
 import { createApp } from './app.js'
 import { createDrizzleAuthStore } from './auth/drizzle-store.js'
 import { createGoogleVerifier } from './auth/google.js'
@@ -55,6 +56,11 @@ const app = createApp({
   client: { store: galleryStore, storage, limiter, clientIp, onSelectionSubmitted: notifier.selectionSubmitted },
   notifications: { store: notificationStore, emailAvailable: emailSender !== null },
   webOrigins: env.WEB_ORIGINS,
+  admin: {
+    emails: env.ADMIN_EMAILS,
+    source: createDrizzleAdminSource(db, env.S3_BUCKET),
+    quotaBytes: env.STORAGE_QUOTA_GB ? env.STORAGE_QUOTA_GB * 1024 ** 3 : null,
+  },
   pingDb: async () => {
     await db.execute(sql`select 1`)
     return true

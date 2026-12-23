@@ -204,3 +204,12 @@ rm ~/.ssh/memora-ci
 - **Daftar terbuka lewat Google (`OPEN_SIGNUP`).** Bawaan mati: hanya akun buatan admin. Untuk membukanya, tambahkan `OPEN_SIGNUP=true` di `~/memora/api.env` di server, lalu `cd ~/memora && docker compose up -d --force-recreate`. Untuk menutup lagi (misalnya ada penyalahgunaan), ubah ke `false` atau hapus barisnya, lalu perintah yang sama. Yang daftar lewat Google mendapat studio baru berpaket Gratis dan waktu persetujuan ketentuan tercatat (`users.terms_accepted_at`, migrasi `0004`, wajib jalan sebelum API baru). Akun yang sudah ada tidak terpengaruh. Halaman `/terms` (draf dari saya) perlu kamu baca dan setujui isinya sebelum daftar terbuka dibuka.
 - **Batas:** satu replika saja. Pembatas laju, pekerja notifikasi, dan pemroses galeri berjalan di dalam proses dan menyimpan keadaan di memori.
 - **Email (`RESEND_API_KEY`, `EMAIL_FROM`).** Bawaan mati. Menyalakan notifikasi, daftar lewat email, dan "Lupa sandi". Di Resend: tambahkan domain `memora.bktech.id`, pasang record DNS yang diminta di pengelola DNS `bktech.id`, tunggu status Verified, lalu buat API key dengan izin kirim saja. Isi kedua baris di `~/memora/api.env` (mis. `EMAIL_FROM=Memora <noreply@memora.bktech.id>`) dan jalankan `docker compose up -d --force-recreate`. Tidak butuh migrasi.
+
+## Dashboard admin (`/admin`)
+
+Isi di `api.env`, lalu muat ulang container:
+
+    ADMIN_EMAILS=email-admin@contoh.com
+    STORAGE_QUOTA_GB=1
+
+`ADMIN_EMAILS` kosong berarti `/api/admin` tidak ada sama sekali. Email boleh lebih dari satu, dipisah koma; akunnya harus sudah ada (masuk dengan Google, daftar lewat email, atau `pnpm --filter @memora/api user:create`). `STORAGE_QUOTA_GB` hanya untuk menampilkan sisa; sesuaikan dengan paket Supabase yang dipakai.

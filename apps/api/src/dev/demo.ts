@@ -145,7 +145,23 @@ const notifier = createNotifier({
 notifier.start(1500)
 const clientIp = (c: Parameters<typeof getConnInfo>[0]) => getConnInfo(c).remote.address ?? 'unknown'
 const processor = createGalleryProcessor({ store: mem.store, storage, drive: createDriveClient({ fetchFn: async () => new Response('demo', { status: 500 }) }) })
+// Data contoh untuk /admin (akun demo terdaftar sebagai admin).
+const ago = (days: number) => new Date(Date.now() - days * 86_400_000)
+const sample = ['Ari Moto', 'Studio Cila', 'Lensa Senja', 'Bima Foto', 'Kenang Studio', 'Potret Kota'].map((name, i) => ({
+  id: `s${i}`, name, plan: (['unlimited', 'free', 'free', 'pro', 'free', 'free'] as const)[i]!, createdAt: ago([52, 33, 19, 9, 2, 0][i]!),
+}))
+const adminSource = {
+  rows: async () => ({
+    studios: sample,
+    users: sample.map((s, i) => ({ studioId: s.id, email: `studio${i}@memora.test`, createdAt: s.createdAt })),
+    galleries: [0, 0, 0, 1, 1, 1, 2, 3, 3].map((n, i) => ({ id: `g${i}`, studioId: `s${n}`, status: (i === 6 ? 'failed' : 'ready') as 'failed' | 'ready', createdAt: ago(i * 3), submittedAt: i % 3 === 0 ? ago(i) : null })),
+    photoCounts: [210, 180, 90, 80, 120, 60, 0, 400, 350].map((count, i) => ({ galleryId: `g${i}`, count })),
+  }),
+  storageSizes: async () => new Map([46, 39, 20, 18, 26, 13, 0, 88, 77].map((mb, i) => [`galleries/g${i}`, mb * 1024 ** 2])),
+}
+
 const app = createApp({
+  admin: { emails: [DEMO_EMAIL], source: adminSource, quotaBytes: 1024 ** 3 },
   pingDb: async () => true,
   webOrigins: WEB,
   galleries: { store: mem.store, processor, storage, limiter, folderSource: null },

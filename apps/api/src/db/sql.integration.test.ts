@@ -9,6 +9,7 @@ import { migrate } from 'drizzle-orm/pglite/migrator'
 import { eq, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { authSession, galleryCreated } from '@memora/shared'
+import { createDrizzleAdminSource } from '../admin/store.js'
 import { createApp } from '../app.js'
 import { createDrizzleAuthStore } from '../auth/drizzle-store.js'
 import { createGoogleVerifier } from '../auth/google.js'
@@ -691,5 +692,16 @@ describe('klien (SQL asli)', () => {
     expect((await s.getByClientToken('token-klien-sql-0001'))?.client).toBeUndefined()
     expect(await s.deleteClient(studioA, c.id)).toBe(true)
     expect((await s.getForStudio(studioA, g.id))?.gallery.clientId).toBeNull()
+  })
+})
+
+describe('AdminSource (SQL asli)', () => {
+  it('membaca hitungan tanpa kolom rahasia; tanpa storage Supabase ukurannya null', async () => {
+    const source = createDrizzleAdminSource(db, 'bucket-uji')
+    const r = await source.rows()
+    expect(r.studios.map((s) => s.id)).toEqual(expect.arrayContaining([studioA, studioB]))
+    expect(Object.keys(r.users[0]!).sort()).toEqual(['createdAt', 'email', 'studioId'])
+    expect(Object.keys(r.galleries[0] ?? { id: 1, studioId: 1, status: 1, createdAt: 1, submittedAt: 1 })).not.toContain('clientToken')
+    expect(await source.storageSizes()).toBeNull()
   })
 })
