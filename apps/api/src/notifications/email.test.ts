@@ -26,6 +26,12 @@ describe('createResendSender', () => {
     expect(init.signal).toBeInstanceOf(AbortSignal) // ada batas waktu
   })
 
+  it('html ikut dikirim bila ada', async () => {
+    const { s, calls } = sender(() => new Response('{}', { status: 200 }))
+    await s.send({ ...mail, html: '<p>Isi</p>' })
+    expect(JSON.parse(calls[0]!.init.body as string).html).toBe('<p>Isi</p>')
+  })
+
   it('tanpa idempotencyKey, header itu tidak dikirim', async () => {
     const { s, calls } = sender(() => new Response('{}', { status: 200 }))
     await s.send({ to: 'a@b.test', subject: 's', text: 't' })

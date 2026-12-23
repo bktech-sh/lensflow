@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { GalleryStore } from '../galleries/store.js'
+import { renderEmail } from './email-layout.js'
 import { PermanentSendError, type EmailSender } from './email.js'
 import type { NotificationRow, NotificationStore } from './store.js'
 
@@ -64,24 +65,18 @@ export function createNotifier(deps: NotifierDeps) {
 
     const title = cleanLine(full.gallery.title, 100)
     const limit = full.gallery.maxSelect !== null ? ` dari batas ${full.gallery.maxSelect}` : ''
-    const text = [
-      'Halo,',
-      '',
-      `Klien sudah mengirim pilihan foto untuk "${title}".`,
-      `${count} foto dipilih${limit}.`,
-      '',
-      'Lihat pilihan dan salin nama file untuk Lightroom:',
-      `${appUrl}/galleries/${full.gallery.id}`,
-      '',
-      'Memora',
-      'Kamu menerima ini karena mengaktifkannya di Pengaturan. Matikan di sana kapan saja.',
-    ].join('\n')
+    const { text, html } = renderEmail(appUrl, {
+      heading: 'Pilihan klien sudah masuk',
+      lines: [`Klien sudah mengirim pilihan foto untuk "${title}".`, `${count} foto dipilih${limit}.`],
+      button: { label: 'Lihat pilihan', url: `${appUrl}/galleries/${full.gallery.id}` },
+      note: 'Kamu menerima ini karena mengaktifkannya di Pengaturan. Matikan di sana kapan saja.',
+    })
 
     const subject = `Klien memilih ${count} foto: ${title}`
     // Kunci stabil untuk isi yang sama: pengiriman ulang pesan yang sama tidak digandakan penyedia. Isi berubah = kunci baru.
     const idempotencyKey = `${row.id}:${createHash('sha256').update(`${to}\n${subject}\n${text}`).digest('hex').slice(0, 16)}`
     try {
-      await sender.send({ to, subject, text, idempotencyKey })
+      await sender.send({ to, subject, text, html, idempotencyKey })
     } catch (err) {
       const message = cleanLine(err instanceof Error ? err.message : 'gagal mengirim', 200)
       if (err instanceof PermanentSendError || row.attempts >= maxAttempts) return store.markFailed(row.id, message)

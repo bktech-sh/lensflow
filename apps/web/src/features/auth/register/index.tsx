@@ -21,7 +21,7 @@ export function Register() {
         <CardContent className='grid gap-4'>
           {openSignup && (
             <>
-              <GoogleSignup agree={agree} onAgree={setAgree} />
+              <GoogleSignup agree={agree} />
               {emailAuth && (
                 <>
                   <Divider />
@@ -36,6 +36,22 @@ export function Register() {
               Masuk
             </Link>
           </p>
+          {openSignup && (
+            <label className='flex cursor-pointer items-start gap-2 border-t pt-4 text-sm'>
+              <input type='checkbox' className='mt-0.5 size-4 accent-primary' checked={agree} onChange={(e) => setAgree(e.target.checked)} />
+              <span>
+                Saya setuju dengan{' '}
+                <a href='/terms' target='_blank' rel='noreferrer' className='font-medium underline underline-offset-4'>
+                  Ketentuan Layanan
+                </a>{' '}
+                dan{' '}
+                <a href='/privacy' target='_blank' rel='noreferrer' className='font-medium underline underline-offset-4'>
+                  Kebijakan Privasi
+                </a>
+                .
+              </span>
+            </label>
+          )}
         </CardContent>
       </Card>
     </AuthLayout>

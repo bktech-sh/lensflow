@@ -2,6 +2,8 @@ export interface Email {
   to: string
   subject: string
   text: string
+  /** Versi bergaya. Bila kosong hanya teks yang dikirim. */
+  html?: string
   /** Kunci agar percobaan ulang setelah timeout tidak mengirim ganda, bila penyedia mendukungnya. */
   idempotencyKey?: string
 }
@@ -37,7 +39,7 @@ export function createResendSender(opts: { apiKey: string; from: string; fetchFn
             'Content-Type': 'application/json',
             ...(email.idempotencyKey ? { 'Idempotency-Key': email.idempotencyKey } : {}),
           },
-          body: JSON.stringify({ from, to: [email.to], subject: email.subject, text: email.text }),
+          body: JSON.stringify({ from, to: [email.to], subject: email.subject, text: email.text, html: email.html }),
           signal: AbortSignal.timeout(timeoutMs),
         })
       } catch {
